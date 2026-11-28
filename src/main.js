@@ -76,7 +76,8 @@ async function loadFeatured() {
 }
 
 // ---------- conversa ----------
-const S = { conv: null, lastId: 0, waitingSince: 0, timer: null, ctx: { intent: "", ref: "" }, formShown: false };
+const S = { conv: null, lastId: 0, waitingSince: 0, timer: null, ctx: { intent: "", ref: "" }, form: null, leadSent: false };
+const SILENT = "Já deixei o meu contacto.";
 const stream = () => $("#stream");
 
 function saveConv() { try { localStorage.setItem("es_conv", JSON.stringify(S.conv)); } catch { /* sem armazenamento */ } }
@@ -127,7 +128,7 @@ function renderBot(text) {
     const kind = m[1].toUpperCase(), arg = (m[2] || "").trim();
     if (kind === "IMOVEL" && arg) stream().append(imovelBlock(arg));
     if (kind === "IMOVEIS") stream().append(listaBlock(arg));
-    if (kind === "FORMULARIO") { if (!S.formShown) stream().append(leadForm()); }
+    if (kind === "FORMULARIO") showForm(true);
     if (kind === "OPCOES") options = arg.split("|").map((s) => s.trim()).filter(Boolean);
   }
   bubble(text.slice(last));
@@ -136,8 +137,11 @@ function renderBot(text) {
 
 function renderMsg(m) {
   S.lastId = Math.max(S.lastId, m.id || 0);
-  if (m.role === "user") stream().append(h("div", { class: "msg-user" }, m.body));
-  else if (m.role === "system") stream().append(h("div", { class: "msg-system" }, m.body));
+  if (m.role === "user") { if (m.body !== SILENT) stream().append(h("div", { class: "msg-user" }, m.body)); }
+  else if (m.role === "system") {
+    if (/Pedido enviado/i.test(m.body)) { S.leadSent = true; S.form?.remove(); S.form = null; }
+    stream().append(h("div", { class: "msg-system" }, m.body));
+  }
   else renderBot(m.body);
   scrollDown();
 }
@@ -184,14 +188,19 @@ function listaBlock(q) {
   return box;
 }
 
-function showForm() {
-  if (S.formShown) return;
-  stream().append(leadForm());
+// O formulário aparece sempre no fim da conversa: se o bot o pedir outra vez, o anterior (por preencher) muda para baixo.
+function showForm(fromBot = false) {
+  if (S.leadSent) {
+    if (fromBot) stream().append(h("div", { class: "msg-system" }, "Já recebemos o seu contacto. Um consultor vai ligar-lhe."));
+    return;
+  }
+  if (!S.form) S.form = leadForm();
+  stream().append(S.form);   // append move o formulário existente para o fim
   scrollDown();
+  setTimeout(() => S.form?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
 }
 
 function leadForm() {
-  S.formShown = true;
   let sell = "";
   const name = h("input", { type: "text", autocomplete: "name", placeholder: "O seu nome" });
   const phone = h("input", { type: "tel", autocomplete: "tel", inputmode: "tel", placeholder: "+351 9__ ___ ___" });
@@ -222,11 +231,12 @@ function leadForm() {
         intent: S.ctx.intent, property_ref: S.ctx.ref,
       });
       const first = name.value.trim().split(" ")[0];
+      S.leadSent = true; S.form = null;
       form.replaceWith(h("div", { class: "done" },
         h("div", { style: "font-size:12px;font-weight:600;letter-spacing:.1em" }, "PEDIDO ENVIADO"),
         h("div", { style: "margin-top:6px" }, `Obrigado, ${first}! Um consultor liga-lhe para combinar o dia e a hora.`),
       ));
-      send("Já deixei o meu contacto.", { silent: true });
+      send(SILENT, { silent: true });
     } catch (ex) {
       err.textContent = ex.message || "Não foi possível enviar. Tente de novo.";
       submit.disabled = false; submit.textContent = "Marcar visita";
