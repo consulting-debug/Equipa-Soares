@@ -198,3 +198,29 @@ body.no-scroll { overflow: hidden; }
 .v-ficha { position: absolute; left: 50%; bottom: calc(56px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; white-space: nowrap; }
 .v-ficha[hidden] { display: none; }
 .v-nav, .v-close, .v-count, .v-ficha { z-index: 1; }
+
+/* Rodapé: redes sociais e ligações legais */
+.footer .social { display: flex; gap: 10px; margin: 14px 0 6px; }
+.footer .social a { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center; color: #fff; }
+.footer .social a:hover { background: rgba(255,255,255,.12); }
+.footer .legal-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 4px; font-size: 12px; }
+.footer .legal-links a { color: var(--soft-on-navy); text-decoration: none; padding: 6px 0; }
+.footer .legal-links a:hover { color: #fff; text-decoration: underline; }
+
+/* Páginas legais */
+.legal-top { background: var(--deep); color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 18px 20px; }
+.legal-top .logo { color: #fff; text-decoration: none; }
+.legal { padding: 24px 20px 8px; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.legal-back { display: inline-block; color: var(--muted); text-decoration: none; font-size: 13px; padding: 8px 0; margin-bottom: 8px; }
+.legal h1 { font-weight: 300; font-size: 30px; line-height: 1.15; letter-spacing: -.01em; margin: 0 0 20px; color: var(--primary); }
+.legal h2 { font-size: 15px; font-weight: 600; margin: 28px 0 8px; color: var(--primary); }
+.legal h3 { font-size: 14px; font-weight: 600; margin: 20px 0 6px; }
+.legal p { margin: 0 0 12px; }
+.legal ul { padding-left: 18px; margin: 0 0 12px; }
+.legal li { margin-bottom: 10px; }
+.legal a { color: var(--primary); }
+.legal .table-wrap { overflow-x: auto; margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; }
+.legal table { border-collapse: collapse; min-width: 560px; font-size: 13px; }
+.legal th, .legal td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.legal th { background: var(--soft); font-weight: 600; font-size: 12px; letter-spacing: .04em; }
+.legal tr:last-child td { border-bottom: 0; }

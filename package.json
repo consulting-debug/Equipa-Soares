@@ -5,10 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "node scripts/legais.mjs && vite build",
+    "preview": "vite preview",
+    "legais": "node scripts/legais.mjs"
   },
   "devDependencies": {
+    "marked": "^18.3.0",
+    "simple-icons": "^16.38.1",
     "vite": "^6.0.0"
   }
 }
