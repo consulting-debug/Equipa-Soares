@@ -257,11 +257,23 @@ async function send(text, opts = {}) {
   }
 }
 
+// Transição animada entre o início e a conversa (o céu da foto passa a ser o topo do chat).
+function swapView(fn) {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (document.startViewTransition && !reduce) return document.startViewTransition(fn).updateCallbackDone.catch(() => {});
+  fn();
+  return Promise.resolve();
+}
+
 async function openChat(firstText, opts = {}) {
-  $("#home").hidden = true;
-  $("#chat").hidden = false;
+  if ($("#chat").hidden) {
+    await swapView(() => {
+      $("#home").hidden = true;
+      $("#chat").hidden = false;
+      window.scrollTo(0, 0);
+    });
+  }
   if (location.hash !== "#conversa") history.pushState({ chat: true }, "", "#conversa");
-  window.scrollTo(0, 0);
   try { await ensureConv(); } catch { stream().append(h("div", { class: "msg-system" }, "O chat está indisponível de momento. Ligue-nos: 918 360 813.")); }
   schedule();
   if (firstText) {
@@ -272,9 +284,13 @@ async function openChat(firstText, opts = {}) {
 }
 
 function closeChat() {
-  $("#chat").hidden = true;
-  $("#home").hidden = false;
   clearTimeout(S.timer);
+  if ($("#chat").hidden) return;
+  swapView(() => {
+    $("#chat").hidden = true;
+    $("#home").hidden = false;
+    window.scrollTo(0, 0);
+  });
 }
 
 // ---------- ligações da página ----------
