@@ -14,6 +14,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : String(kid));
   return el;
 };
+const num = (n) => Number(n).toLocaleString("pt-PT", { maximumFractionDigits: 2 });
 const euro = (n) => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 const price = (i) => (i.preco ? euro(i.preco) + (i.negocio === "arrendamento" ? "/mês" : "") : "Preço sob consulta");
 const place = (i) => [i.freguesia && i.freguesia.split(",")[0], i.concelho].filter(Boolean).join(", ");
@@ -339,10 +340,10 @@ async function openFicha(ref, opts = {}) {
   })) : null;
 
   const facts = [
-    ["Tipologia", i.tipologia], ["Área útil", i.area_util && `${i.area_util} m²`], ["Área bruta", i.area_bruta && `${i.area_bruta} m²`],
+    ["Tipologia", i.tipologia], ["Área útil", i.area_util && `${num(i.area_util)} m²`], ["Área bruta", i.area_bruta && `${num(i.area_bruta)} m²`],
     ["Quartos", i.quartos], ["Casas de banho", i.casas_de_banho], ["Piso", i.tipo === "apartamento" && i.piso !== undefined ? (Number(i.piso) === 0 ? "R/C" : `${i.piso}.º`) : null],
     ["Elevador", i.elevador === "sim" ? "Sim" : i.elevador === "nao" ? "Não" : null], ["Garagem", i.lugares_garagem ? `${i.lugares_garagem} lugar${i.lugares_garagem > 1 ? "es" : ""}` : null],
-    ["Terreno", i.terreno && `${i.terreno} m²`], ["Ano", i.ano_construcao && (Number(i.ano_construcao) > new Date().getFullYear() ? "Construção nova" : i.ano_construcao)],
+    ["Terreno", i.terreno && `${num(i.terreno)} m²`], ["Ano", i.ano_construcao && (Number(i.ano_construcao) > new Date().getFullYear() ? "Construção nova" : i.ano_construcao)],
   ].filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== 0);
 
   const baixou = i.preco_anterior && Number(i.preco_anterior) > Number(i.preco);
