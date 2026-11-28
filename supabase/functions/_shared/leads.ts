@@ -1,5 +1,5 @@
 // Criação de leads a partir da conversa (marca [LEAD: ...] escrita pelo bot) e envio para o GHL (Sandbox).
-import { db, ghl, ghlConfig } from "./util.ts";
+import { db, ghl, ghlConfig, SANDBOX_LOCATION } from "./util.ts";
 
 export type LeadInput = {
   conversation_id: string;
@@ -100,12 +100,33 @@ function escalao(v: string | undefined) {
 }
 
 // Os IDs dos campos mudam entre Sandbox e produção: resolve-se pelo nome técnico (fieldKey) em cada conta.
+// Se a chave do GHL tiver a permissão "locations/customFields.readonly", lê-se a lista da conta;
+// se não, usa-se esta tabela (IDs do Sandbox) ou a do secret GHL_FIELD_IDS (JSON {fieldKey: id}) em produção.
+const SANDBOX_FIELD_IDS: Record<string, string> = {
+  "contact.canal": "zW9CO3XyndqO0zKfMRXH",
+  "contact.fonte": "uakQ9aQdgBJsFGCvxYnW",
+  "contact.intencao": "aXeqmSDnhisyWsY7roqM",
+  "contact.zona": "T4vuMk3RDSEKsEp3vgMi",
+  "contact.tipologia": "xTkMwaZ0Yr1arobuOYyx",
+  "contact.oramento_mximo_escalo": "nRMJ7ntyJuE7hSPQzfuT",
+  "contact.imvel_de_interesse_referncia": "8gUOx3cUgoSrPy2fy2IG",
+  "contact.precisa_de_vender_para_comprar": "gfbXJ7ah0ZSsrSEgrF1J",
+  "contact.key_insights": "Bwo3UwDdDpUCbXWguJcp",
+  "contact.data_do_consentimento": "U0xSZO71v5pJ6v4eDAdA",
+  "contact.origem_do_consentimento": "nKFYVTLp0NO36HIckEBa",
+};
 let fieldIds: { location: string; map: Record<string, string> } | null = null;
 async function toCustomFields(location: string, values: Record<string, unknown>) {
   if (!fieldIds || fieldIds.location !== location) {
-    const r = await ghl(`/locations/${location}/customFields?model=contact`);
-    const map: Record<string, string> = {};
-    for (const f of (r.customFields ?? []) as { id: string; fieldKey: string }[]) map[f.fieldKey] = f.id;
+    let map: Record<string, string> = {};
+    try {
+      const r = await ghl(`/locations/${location}/customFields?model=contact`);
+      for (const f of (r.customFields ?? []) as { id: string; fieldKey: string }[]) map[f.fieldKey] = f.id;
+    } catch (e) {
+      const env = Deno.env.get("GHL_FIELD_IDS");
+      map = env ? JSON.parse(env) : location === SANDBOX_LOCATION ? SANDBOX_FIELD_IDS : {};
+      console.warn("customFields: a usar tabela fixa", String(e).slice(0, 120));
+    }
     fieldIds = { location, map };
   }
   return Object.entries(values)
