@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Equipa Soares — Encontre a casa dos seus sonhos</title>
+  <meta name="description" content="Diga o que procura e veja já os imóveis disponíveis da Equipa Soares em Lisboa, Oeiras e Loures.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&family=Cardo:ital@1&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <!-- INÍCIO -->
+  <div id="home" class="page">
+    <section class="hero">
+      <img class="hero-img" src="/img/lisboa.jpg" alt="Telhados de Lisboa vistos de um miradouro, com o rio ao fundo">
+      <div class="hero-scrim"></div>
+      <div class="hero-inner">
+        <header class="topbar">
+          <div class="logo"><b>EQUIPA</b><span>SOARES</span></div>
+          <a class="btn-ghost" href="tel:+351918360813">Ligar</a>
+        </header>
+        <div class="hero-copy">
+          <div class="kicker">OEIRAS · LISBOA · LOURES</div>
+          <h1>Encontre aqui a casa dos seus <em>sonhos.</em></h1>
+        </div>
+        <div class="grow"></div>
+        <form class="askbar" id="hero-form" autocomplete="off">
+          <label for="hero-q" class="sr">Diga o que procura</label>
+          <input id="hero-q" placeholder="Ex.: T3 perto de Lisboa até 400 mil">
+          <button class="send" type="submit" aria-label="Enviar">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          </button>
+        </form>
+        <div class="hero-chips">
+          <button type="button" data-say="Quero comprar casa">Quero comprar</button>
+          <button type="button" data-say="Quero arrendar casa">Quero arrendar</button>
+          <button type="button" data-say="Quero vender a minha casa">Quero vender</button>
+          <button type="button" data-say="Quero ver os empreendimentos novos">Empreendimentos</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="stack">
+      <div class="card">
+        <h2>Veja casas disponíveis em segundos.</h2>
+        <p class="muted">Sem formulários, sem esperas. Escreva o que procura e veja logo as opções.</p>
+        <button class="btn" data-say="Quero comprar casa">Começar agora</button>
+      </div>
+      <div class="card card-navy card-photo">
+        <img src="/img/ricardo.jpg" alt="Ricardo Soares, arquiteto da Equipa Soares">
+        <div class="card-body">
+          <div class="serif soft">Ricardo Soares, arquiteto</div>
+          <h2>Fale com quem percebe de casas.</h2>
+          <p>Ele diz-lhe o que o anúncio não diz. Deixe o contacto e ele liga-lhe.</p>
+          <button class="btn btn-white" data-say="Quero falar com o Ricardo">Falar com o Ricardo</button>
+        </div>
+      </div>
+      <div class="card card-stone">
+        <h2>Tem de vender para comprar?</h2>
+        <p>Tratamos das duas coisas ao mesmo tempo, da avaliação à escritura.</p>
+        <button class="btn btn-line" data-say="Quero avaliar a minha casa">Avaliar a minha casa</button>
+      </div>
+    </section>
+
+    <section class="stack">
+      <h2 class="eyebrow">SERVIÇOS</h2>
+      <div class="service">
+        <div class="icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg></div>
+        <div>
+          <h3>Acompanhamento na Troca de Casa</h3>
+          <p class="muted">Ajudamos famílias a vender e encontrar o lar ideal, cuidando de todo o processo, desde a avaliação do imóvel até à escritura.</p>
+          <button class="link" data-say="Quero ajuda para trocar de casa">Pedir ajuda →</button>
+        </div>
+      </div>
+      <div class="service">
+        <div class="icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V8l6-4v17M10 21h10V11l-10-3M14 14h2M14 17h2M6 11h1M6 14h1M6 17h1"/></svg></div>
+        <div>
+          <h3>Comercialização de Empreendimentos</h3>
+          <p class="muted">Apoiamos promotores na venda de projetos imobiliários, com análise de mercado, marketing especializado e uma rede de contatos qualificada.</p>
+          <button class="link" data-say="Sou promotor e quero vender um projeto">Falar sobre o meu projeto →</button>
+        </div>
+      </div>
+      <div class="service">
+        <div class="icon"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M9 12h6M9 16h4"/></svg></div>
+        <div>
+          <h3>Avaliação e Consultoria Técnica</h3>
+          <p class="muted">Com a experiência de Ricardo Soares, arquiteto e especialista em obra, oferecemos análises técnicas para compra, venda e investimento imobiliário.</p>
+          <button class="link" data-say="Quero uma avaliação técnica">Pedir avaliação →</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="featured">
+      <div class="row-head">
+        <h2 class="eyebrow">DISPONÍVEIS AGORA</h2>
+        <button class="link small" data-say="Quero ver todos os imóveis disponíveis">Ver todos</button>
+      </div>
+      <div class="hscroll" id="featured"><div class="empty muted">A carregar imóveis…</div></div>
+    </section>
+
+    <footer class="footer">
+      <div class="logo"><b>EQUIPA</b><span>SOARES</span></div>
+      <div>Remax Reoriente · Av. Capitão Salgueiro Maia, 14D, 1885-091 Moscavide</div>
+      <a class="btn btn-white" href="tel:+351918360813">Ligar agora · 918 360 813</a>
+      <div>(+351) 967 165 989</div>
+      <div class="dim">AMI 8856 · <a href="#" class="dim">Termos e condições</a> · <a href="#" class="dim">Política de Privacidade</a></div>
+    </footer>
+  </div>
+
+  <!-- CONVERSA -->
+  <div id="chat" class="chat" hidden>
+    <header class="chat-top">
+      <button type="button" class="back" id="back" aria-label="Voltar ao início">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="logo"><b>EQUIPA</b><span>SOARES</span></div>
+      <a class="btn-ghost small" href="tel:+351918360813">Ligar</a>
+    </header>
+    <div class="stream" id="stream" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="composer" id="chat-form" autocomplete="off">
+      <label for="chat-q" class="sr">Escreva a sua mensagem</label>
+      <input id="chat-q" placeholder="Escreva aqui…">
+      <button class="send" type="submit" aria-label="Enviar">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      </button>
+    </form>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
