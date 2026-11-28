@@ -110,22 +110,27 @@ function typing(on) {
 
 // Marcas que o bot do Closebot pode escrever (ver docs/closebot.md):
 // [IMOVEL:ref]  [IMOVEIS:zona=Loures; tipologia=T3; max=900000]  [FORMULARIO]  [OPCOES: A | B | C]
+// O texto e os blocos aparecem pela ordem em que o bot os escreveu (frase do imóvel, depois o cartão).
 function renderBot(text) {
-  let rest = text;
-  const blocks = [];
-  rest = rest.replace(/\[IMOVEL:\s*([^\]\s]+)\s*\]/gi, (_, ref) => { blocks.push({ t: "imovel", ref }); return ""; });
-  rest = rest.replace(/\[IMOVEIS:([^\]]*)\]/gi, (_, q) => { blocks.push({ t: "lista", q }); return ""; });
-  rest = rest.replace(/\[FORMULARIO\]/gi, () => { blocks.push({ t: "form" }); return ""; });
-  let options = null;
-  rest = rest.replace(/\[OPCOES:([^\]]*)\]/gi, (_, o) => { options = o.split("|").map((s) => s.trim()).filter(Boolean); return ""; });
-  rest = rest.replace(/\n{3,}/g, "\n\n").trim();
-
-  if (rest) stream().append(h("div", { class: "msg-bot" }, h("div", { class: "avatar", "aria-hidden": "true" }, "ES"), h("div", { class: "bubble" }, rest)));
-  for (const b of blocks) {
-    if (b.t === "imovel") stream().append(imovelBlock(b.ref));
-    if (b.t === "lista") stream().append(listaBlock(b.q));
-    if (b.t === "form") stream().append(leadForm());
+  const re = /\[(IMOVEL|IMOVEIS|FORMULARIO|OPCOES)(?::([^\]]*))?\]/gi;
+  let options = null, last = 0, m, first = true;
+  const bubble = (t) => {
+    t = t.replace(/\n{3,}/g, "\n\n").trim();
+    if (!t) return;
+    stream().append(h("div", { class: "msg-bot" + (first ? "" : " cont") },
+      h("div", { class: "avatar", "aria-hidden": "true" }, first ? "ES" : ""), h("div", { class: "bubble" }, t)));
+    first = false;
+  };
+  while ((m = re.exec(text))) {
+    bubble(text.slice(last, m.index));
+    last = re.lastIndex;
+    const kind = m[1].toUpperCase(), arg = (m[2] || "").trim();
+    if (kind === "IMOVEL" && arg) stream().append(imovelBlock(arg));
+    if (kind === "IMOVEIS") stream().append(listaBlock(arg));
+    if (kind === "FORMULARIO") { if (!S.formShown) stream().append(leadForm()); }
+    if (kind === "OPCOES") options = arg.split("|").map((s) => s.trim()).filter(Boolean);
   }
+  bubble(text.slice(last));
   setChips(options || []);
 }
 

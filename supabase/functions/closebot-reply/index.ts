@@ -1,6 +1,6 @@
 // closebot-reply: o Closebot chama este endereço quando o agente responde (passo "Message Send").
-// Configurar no Closebot: POST para .../closebot-reply?secret=<CLOSEBOT_REPLY_SECRET>
-// com corpo JSON {"contactId": "@contactId", "message": "@message"}.
+// Configurar no Closebot: POST para .../closebot-reply (opcional: ?secret=<CLOSEBOT_REPLY_SECRET>)
+// com corpo JSON {"contact_id": contact_id, "message": ai_reply} (variáveis do Closebot).
 import { db, json, safeEqual } from "../_shared/util.ts";
 
 function pick(o: Record<string, unknown>, keys: string[]): string {
@@ -15,9 +15,12 @@ function pick(o: Record<string, unknown>, keys: string[]): string {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json(req, { error: "method" }, 405);
+  // Proteção: o contactId é o id aleatório (UUID) da conversa, que só o visitante e o Closebot conhecem,
+  // e só se aceitam respostas para conversas ativas nas últimas 24 h.
+  // Opcional (reforço): se CLOSEBOT_REPLY_SECRET estiver definido, o URL tem de trazer ?secret=<valor>.
   const secret = Deno.env.get("CLOSEBOT_REPLY_SECRET") ?? "";
   const given = new URL(req.url).searchParams.get("secret") ?? req.headers.get("x-reply-secret") ?? "";
-  if (!safeEqual(given, secret)) return json(req, { error: "unauthorized" }, 401);
+  if (secret && !safeEqual(given, secret)) return json(req, { error: "unauthorized" }, 401);
 
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json(req, { error: "json" }, 400); }
@@ -30,7 +33,9 @@ Deno.serve(async (req) => {
   }
 
   const sb = db();
-  const { data: conv } = await sb.from("conversations").select("id").eq("id", contactId).maybeSingle();
+  if (!/^[0-9a-f-]{36}$/i.test(contactId)) return json(req, { error: "conversa desconhecida" }, 404);
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const { data: conv } = await sb.from("conversations").select("id").eq("id", contactId).gte("last_message_at", since).maybeSingle();
   if (!conv) return json(req, { error: "conversa desconhecida" }, 404);
 
   const { error } = await sb.from("messages").insert({ conversation_id: contactId, role: "bot", body: message.slice(0, 4000) });
