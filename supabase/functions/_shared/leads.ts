@@ -63,6 +63,56 @@ export function validLead(l: LeadInput): string | null {
   return null;
 }
 
+// ---- Correspondência com as listas de opções dos campos do GHL ----
+const INTENCAO = ["Comprar e vender", "Comprar", "Vender", "Investir", "Pôr a arrendar", "Arrendar"];
+const ZONAS = ["Lisboa", "Loures", "Odivelas", "Amadora", "Oeiras", "Sintra", "Cascais", "Vila Franca de Xira", "Almada", "Seixal"];
+const TIPOLOGIAS = ["T0", "T1", "T2", "T3", "T4", "Moradia", "Terreno", "Prédio", "Comercial"];
+const fold = (v: string) => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+function pick(v: string | undefined, options: string[]) {
+  if (!v) return undefined;
+  const f = fold(v);
+  return options.find((o) => fold(o) === f) ?? options.find((o) => f.includes(fold(o)));
+}
+function pickMany(v: string | undefined, options: string[], other?: string) {
+  if (!v) return undefined;
+  const f = fold(v);
+  const out = options.filter((o) => f.includes(fold(o)));
+  if (/\bt\s?([5-9])/.test(f)) out.push("T5+");
+  if (!out.length && other) out.push(other);
+  return out.length ? out : undefined;
+}
+function escalao(v: string | undefined) {
+  if (!v) return undefined;
+  const f = fold(v).replace(/\s/g, "").replace(",", ".");
+  const m = f.match(/([\d.]+)(milhao|milhoes|m\b|mil|k)?/);
+  if (!m) return undefined;
+  let n = parseFloat(m[1].replace(/\.(?=\d{3}\b)/g, ""));
+  if (/milh|^m$/.test(m[2] ?? "")) n *= 1_000_000; else if (m[2]) n *= 1000; else if (n < 10000) n *= 1000;
+  if (!n) return undefined;
+  if (n <= 200_000) return "Até 200 mil";
+  if (n <= 300_000) return "201 a 300 mil";
+  if (n <= 400_000) return "301 a 400 mil";
+  if (n <= 500_000) return "401 a 500 mil";
+  if (n <= 750_000) return "501 a 750 mil";
+  if (n <= 1_000_000) return "751 mil a 1 milhão";
+  return "Mais de 1 milhão";
+}
+
+// Os IDs dos campos mudam entre Sandbox e produção: resolve-se pelo nome técnico (fieldKey) em cada conta.
+let fieldIds: { location: string; map: Record<string, string> } | null = null;
+async function toCustomFields(location: string, values: Record<string, unknown>) {
+  if (!fieldIds || fieldIds.location !== location) {
+    const r = await ghl(`/locations/${location}/customFields?model=contact`);
+    const map: Record<string, string> = {};
+    for (const f of (r.customFields ?? []) as { id: string; fieldKey: string }[]) map[f.fieldKey] = f.id;
+    fieldIds = { location, map };
+  }
+  return Object.entries(values)
+    .filter(([k, v]) => v !== undefined && v !== "" && fieldIds!.map[k])
+    .map(([k, v]) => ({ id: fieldIds!.map[k], field_value: v }));
+}
+
 export async function createLead(l: LeadInput) {
   const sb = db();
   const row = {
@@ -87,13 +137,43 @@ export async function createLead(l: LeadInput) {
   try {
     const { location } = ghlConfig();
     const [firstName, ...rest] = l.name.split(" ");
-    const tags = ["site-chat", l.intent && `procura-${l.intent.toLowerCase()}`, /^sim$/i.test(l.needs_to_sell ?? "") && "precisa-vender"].filter(Boolean);
+    const intent = pick(l.intent, INTENCAO);
+    const qualified = !!intent && !!(l.zone || l.typology || l.property_ref || l.budget);
+    const tags = [
+      "site-chat",
+      l.intent && `procura-${l.intent.toLowerCase()}`,
+      /^sim$/i.test(l.needs_to_sell ?? "") && "precisa-vender",
+      qualified && "bot-qualificada",
+    ].filter(Boolean);
+
+    // Mesmos campos que o Closebot preenche nos outros canais, para os automatismos ENT/NOT/SLA reagirem igual.
+    const today = new Date().toISOString().slice(0, 10);
+    const fields: Record<string, unknown> = {
+      "contact.canal": "Chat do site",
+      "contact.fonte": "Site e landing page",
+      "contact.intencao": intent,
+      "contact.zona": pickMany(l.zone, ZONAS, "Outra"),
+      "contact.tipologia": pickMany(l.typology, TIPOLOGIAS),
+      "contact.oramento_mximo_escalo": escalao(l.budget),
+      "contact.imvel_de_interesse_referncia": l.property_ref || undefined,
+      "contact.precisa_de_vender_para_comprar": pick(l.needs_to_sell, ["Sim", "Não", "Não sabe"]),
+      "contact.key_insights": summary,
+      "contact.data_do_consentimento": today,
+      "contact.origem_do_consentimento": "Chat do site (assistente de IA) — contacto por um consultor",
+    };
+    const customFields = await toCustomFields(location, fields);
+
     const up = await ghl("/contacts/upsert", {
       method: "POST",
-      body: JSON.stringify({ locationId: location, firstName, lastName: rest.join(" "), phone: row.phone, source: "Site - chat", tags }),
+      body: JSON.stringify({ locationId: location, firstName, lastName: rest.join(" "), phone: row.phone, source: "Site - chat", tags, customFields }),
     });
     const contactId = String(((up.contact ?? {}) as Record<string, unknown>).id ?? "");
-    if (contactId) await ghl(`/contacts/${contactId}/notes`, { method: "POST", body: JSON.stringify({ body: summary }) });
+    if (contactId) {
+      // O resumo vai no campo "Key insights"; a nota é criada pelo ENT-04, como nos outros canais.
+      // Por último, a etiqueta da passagem: dispara NOT-01 (aviso ao consultor) e ENT-04 (oportunidade).
+      // Vai depois dos campos para os automatismos já encontrarem a Intenção preenchida.
+      await ghl(`/contacts/${contactId}/tags`, { method: "POST", body: JSON.stringify({ tags: ["handover-pedido"] }) });
+    }
     await sb.from("leads").update({ ghl_contact_id: contactId, ghl_status: "enviado" }).eq("id", saved.id);
     return { id: saved.id, ghl: "enviado" };
   } catch (e) {
