@@ -58,8 +58,10 @@ async function loadFeatured() {
     for (const i of d.imoveis) {
       if (!["apartamento", "moradia"].includes(String(i.tipo))) continue;
       const key = String(i.titulo || i.referencia).toLowerCase();
-      if (!groups.has(key)) groups.set(key, { ...i, _n: 0 });
-      groups.get(key)._n++;
+      const g = groups.get(key);
+      if (!g) groups.set(key, { ...i, _n: 1 });
+      else if (!photo(g) && photo(i)) groups.set(key, { ...i, _n: g._n + 1 });   // fica a unidade com fotos
+      else g._n++;
     }
     const list = [...groups.values()].sort((a, b) => Number(b.preco || 0) - Number(a.preco || 0)).slice(0, 8);
     if (!list.length) { box.append(h("div", { class: "empty muted" }, "Diga-nos o que procura e mostramos as opções.")); return; }

@@ -1,6 +1,8 @@
 // imoveis: lê o objeto "Imóveis" do GHL (Sandbox) e devolve só campos públicos.
 // GET ?ref=123251183-484  → um imóvel (mesmo reservado, com o estado)
 // GET ?negocio=venda&tipo=moradia&tipologia=T3&zona=Loures&max=900000  → lista de disponíveis
+// Fotos: o campo "Fotos" do GHL tem os links originais; esta função copia-os para o Storage (bucket "fotos")
+// em segundo plano e o site recebe a cópia quando já existe (senão o link original).
 import { cors, db, ghl, ghlConfig, json } from "../_shared/util.ts";
 
 const PUBLIC_FIELDS = [
@@ -10,6 +12,19 @@ const PUBLIC_FIELDS = [
   "consultor", "link", "destaque", "fotos", "resumo_bot",
 ];
 const MAX_AGE_MS = 15 * 60_000;
+const MAX_FOTOS = 10;
+const COPY_PER_RUN = 40;
+const FOTO_HOSTS = (Deno.env.get("FOTOS_HOSTS") ?? "i.maxwork.pt").split(",").map((s) => s.trim());
+
+function splitFotos(v: unknown): string[] {
+  const list = Array.isArray(v) ? v : String(v ?? "").split(/[\s,]+/);
+  return list
+    .map((u) => String(u).trim())
+    .filter((u) => {
+      try { const x = new URL(u); return x.protocol === "https:" && FOTO_HOSTS.includes(x.hostname); } catch { return false; }
+    })
+    .slice(0, MAX_FOTOS);
+}
 
 function toPublic(p: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
@@ -18,8 +33,52 @@ function toPublic(p: Record<string, unknown>) {
   if (preco && typeof preco === "object") out.preco = preco.value ?? null;
   const ant = p.preco_anterior as { value?: number } | undefined;
   if (ant && typeof ant === "object") out.preco_anterior = ant.value ?? null;
-  if (typeof out.fotos === "string") out.fotos = (out.fotos as string).split(/[\s,]+/).filter((u) => u.startsWith("https://"));
+  out.fotos = splitFotos(p.fotos);
   return out;
+}
+
+async function syncFotoRows(rows: { ref: string; data: Record<string, unknown> }[]) {
+  const sb = db();
+  const { data: existing } = await sb.from("imovel_fotos").select("ref, pos, src");
+  const have = new Map((existing ?? []).map((r) => [`${r.ref}#${r.pos}`, r.src]));
+  const upserts: Record<string, unknown>[] = [];
+  const keep = new Set<string>();
+  for (const r of rows) {
+    (r.data.fotos as string[]).forEach((src, pos) => {
+      keep.add(`${r.ref}#${pos}`);
+      if (have.get(`${r.ref}#${pos}`) !== src) upserts.push({ ref: r.ref, pos, src, path: null, copied_at: null, error: null });
+    });
+  }
+  if (upserts.length) await sb.from("imovel_fotos").upsert(upserts, { onConflict: "ref,pos" });
+  const stale = (existing ?? []).filter((r) => !keep.has(`${r.ref}#${r.pos}`));
+  for (const s of stale) await sb.from("imovel_fotos").delete().eq("ref", s.ref).eq("pos", s.pos);
+}
+
+async function copyMissing() {
+  const sb = db();
+  const { data: todo } = await sb
+    .from("imovel_fotos")
+    .select("ref, pos, src")
+    .is("path", null)
+    .is("error", null)
+    .order("pos")
+    .limit(COPY_PER_RUN);
+  for (const f of todo ?? []) {
+    try {
+      const res = await fetch(f.src);
+      const type = res.headers.get("content-type") ?? "";
+      if (!res.ok || !type.startsWith("image/")) throw new Error(`HTTP ${res.status} ${type}`);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.length > 5 * 1024 * 1024) throw new Error("foto maior que 5 MB");
+      const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
+      const path = `${f.ref}/${f.pos}.${ext}`;
+      const { error } = await sb.storage.from("fotos").upload(path, bytes, { contentType: type, upsert: true, cacheControl: "604800" });
+      if (error) throw error;
+      await sb.from("imovel_fotos").update({ path, copied_at: new Date().toISOString() }).eq("ref", f.ref).eq("pos", f.pos);
+    } catch (e) {
+      await sb.from("imovel_fotos").update({ error: String(e).slice(0, 300) }).eq("ref", f.ref).eq("pos", f.pos);
+    }
+  }
 }
 
 async function refresh() {
@@ -43,6 +102,20 @@ async function refresh() {
   // Imóveis que desapareceram do GHL deixam de ser mostrados.
   const refs = rows.map((r) => r.ref);
   if (refs.length) await sb.from("imoveis_cache").delete().not("ref", "in", `(${refs.map((r) => `"${r}"`).join(",")})`);
+  await syncFotoRows(rows.filter((r) => r.estado === "disponivel" || r.estado === "reservado"));
+}
+
+// Troca os links originais pela cópia no Storage, quando já existe.
+async function withFotos(items: Record<string, unknown>[]) {
+  const refs = items.map((i) => String(i.referencia)).filter(Boolean);
+  if (!refs.length) return items;
+  const { data } = await db().from("imovel_fotos").select("ref, pos, src, path").in("ref", refs).not("path", "is", null);
+  const base = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/fotos/`;
+  const copied = new Map((data ?? []).map((r) => [`${r.ref}#${r.src}`, base + r.path]));
+  return items.map((i) => ({
+    ...i,
+    fotos: ((i.fotos as string[]) ?? []).map((src) => copied.get(`${i.referencia}#${src}`) ?? src),
+  }));
 }
 
 Deno.serve(async (req) => {
@@ -53,7 +126,11 @@ Deno.serve(async (req) => {
   try {
     const { data: newest } = await sb.from("imoveis_cache").select("updated_at").order("updated_at", { ascending: false }).limit(1).maybeSingle();
     const stale = !newest || Date.now() - new Date(newest.updated_at).getTime() > MAX_AGE_MS;
-    if (stale || url.searchParams.get("refresh") === "1") await refresh();
+    if (stale || url.searchParams.get("refresh") === "1") {
+      await refresh();
+      // @ts-ignore EdgeRuntime existe no Supabase
+      EdgeRuntime.waitUntil(copyMissing());
+    }
   } catch (e) {
     console.error("refresh imoveis", String(e));
     // Se o GHL falhar, continua com a cópia que houver.
@@ -65,7 +142,8 @@ Deno.serve(async (req) => {
     if (!data) return json(req, { error: "não encontrado" }, 404);
     const d = data.data as Record<string, unknown>;
     if (d.estado === "vendido" || d.estado === "retirado") return json(req, { imovel: { referencia: d.referencia, estado: d.estado, titulo: d.titulo } });
-    return json(req, { imovel: d });
+    const [full] = await withFotos([d]);
+    return json(req, { imovel: full });
   }
 
   const { data } = await sb.from("imoveis_cache").select("data").eq("estado", "disponivel");
@@ -81,5 +159,5 @@ Deno.serve(async (req) => {
   const min = Number(url.searchParams.get("min") ?? 0);
   if (min > 0) list = list.filter((i) => Number(i.preco ?? 0) >= min);
   list.sort((a, b) => Number(a.preco ?? 0) - Number(b.preco ?? 0));
-  return json(req, { total: list.length, imoveis: list.slice(0, 24) });
+  return json(req, { total: list.length, imoveis: await withFotos(list.slice(0, 24)) });
 });

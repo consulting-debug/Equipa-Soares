@@ -39,3 +39,15 @@ grant usage on schema public to service_role;
 grant select, insert, update, delete on public.conversations, public.messages, public.leads, public.imoveis_cache to service_role;
 grant usage, select on all sequences in schema public to service_role;
 revoke all on public.conversations, public.messages, public.leads, public.imoveis_cache from anon, authenticated;
+
+-- 003 (28/11/2026): fotos dos imóveis no Storage.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos', 'fotos', true, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+create table public.imovel_fotos (
+  ref text not null, pos int not null, src text not null, path text, copied_at timestamptz, error text,
+  primary key (ref, pos)
+);
+alter table public.imovel_fotos enable row level security;
+grant select, insert, update, delete on public.imovel_fotos to service_role;
+revoke all on public.imovel_fotos from anon, authenticated;
