@@ -224,3 +224,11 @@ body.no-scroll { overflow: hidden; }
 .legal th, .legal td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .legal th { background: var(--soft); font-weight: 600; font-size: 12px; letter-spacing: .04em; }
 .legal tr:last-child td { border-bottom: 0; }
+@media (max-width: 600px) {
+  .legal .table-wrap { border: 0; overflow: visible; }
+  .legal table, .legal tbody, .legal tr, .legal td { display: block; min-width: 0; width: 100%; }
+  .legal thead { display: none; }
+  .legal tr { border: 1px solid var(--line); border-radius: 12px; padding: 4px 0; margin-bottom: 10px; background: var(--surface); }
+  .legal td { border: 0; padding: 6px 14px; }
+  .legal td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+}

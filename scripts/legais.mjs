@@ -50,7 +50,8 @@ marked.use({
     },
     table(t) {
       const head = t.header.map((c) => `<th>${this.parser.parseInline(c.tokens)}</th>`).join("");
-      const rows = t.rows.map((r) => `<tr>${r.map((c) => `<td>${this.parser.parseInline(c.tokens)}</td>`).join("")}</tr>`).join("");
+      const labels = t.header.map((c) => c.text.replace(/"/g, "&quot;"));
+      const rows = t.rows.map((r) => `<tr>${r.map((c, k) => `<td data-label="${labels[k]}">${this.parser.parseInline(c.tokens)}</td>`).join("")}</tr>`).join("");
       return `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     },
   },
