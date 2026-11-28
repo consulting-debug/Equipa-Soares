@@ -1,6 +1,6 @@
 # Termos e Condições
 
-O presente website é propriedade e encontra-se sob responsabilidade de Equipa Ricardo Soares - RE/MAX Reoriente, com o Número de Identificação Fiscal (NIF) 514665416, titular da licença de mediação imobiliária AMI n.º e com sede em Rua Monsenhor Moreira das Neves, nº 75 .
+O presente website é propriedade e encontra-se sob responsabilidade de Equipa Ricardo Soares - RE/MAX Reoriente, com o Número de Identificação Fiscal (NIF) 514665416, titular da licença de mediação imobiliária AMI n.º 8856 e com sede em Rua Monsenhor Moreira das Neves, nº 75 .
 
 ## 1. ACORDO ENTRE O UTILIZADOR E A EQUIPA RICARDO SOARES - RE/MAX REORIENTE
 
