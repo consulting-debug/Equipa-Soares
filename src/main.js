@@ -19,6 +19,7 @@ const euro = (n) => new Intl.NumberFormat("pt-PT", { style: "currency", currency
 const price = (i) => (i.preco ? euro(i.preco) + (i.negocio === "arrendamento" ? "/mês" : "") : "Preço sob consulta");
 const place = (i) => [i.freguesia && i.freguesia.split(",")[0], i.concelho].filter(Boolean).join(", ");
 const photo = (i) => (Array.isArray(i.fotos) && i.fotos[0]) || "";
+const hdList = (i) => (Array.isArray(i.fotos_hd) && i.fotos_hd.length ? i.fotos_hd : Array.isArray(i.fotos) ? i.fotos : []);
 const badgeFor = (i) => (i.negocio === "arrendamento" ? "Arrendamento" : Number(i.ano_construcao) >= new Date().getFullYear() ? "Construção nova" : i.tipologia || i.tipo || "Venda");
 
 async function api(path, body) {
@@ -151,7 +152,9 @@ function imovelBlock(ref) {
       box.replaceChildren(h("div", { class: "body notice" }, `${i.titulo || "Este imóvel"} está ${i.estado}. Posso mostrar-lhe semelhantes.`));
       return;
     }
-    const ph = h("button", { class: "ph", type: "button", "aria-label": `Ver ficha: ${i.titulo}`, onclick: () => openFicha(i.referencia) },
+    const big = hdList(i);
+    const ph = h("button", { class: "ph", type: "button", "aria-label": big.length ? `Ver fotos: ${i.titulo}` : `Ver ficha: ${i.titulo}`,
+      onclick: () => (big.length ? openViewer(big, 0, { ref: i.referencia }) : openFicha(i.referencia)) },
       h("span", { class: "badge" }, badgeFor(i)),
       Array.isArray(i.fotos) && i.fotos.length > 1 ? h("span", { class: "badge" }, `${i.fotos.length} fotos`) : null);
     if (photo(i)) ph.style.backgroundImage = `url("${photo(i)}")`;
@@ -279,11 +282,15 @@ $("#back").addEventListener("click", () => {
   else { history.replaceState(null, "", location.pathname + location.search); closeChat(); }
 });
 // Endereços: #conversa (chat), #imovel=<ref> (ficha), #imovel=<ref>/foto (fotos em ecrã inteiro).
-window.addEventListener("popstate", route);
+window.addEventListener("popstate", () => {
+  // O visualizador de fotos fecha com o "voltar" do telemóvel, sem mexer no resto.
+  if (V.el && !V.el.hidden && !history.state?.viewer) { closeViewer(); return; }
+  route();
+});
 function route() {
   const hsh = decodeURIComponent(location.hash);
-  const fm = hsh.match(/^#imovel=([^/]+)(\/foto)?/);
-  if (!fm || !fm[2]) closeViewer(true);
+  const fm = hsh.match(/^#imovel=([^/]+)/);
+  closeViewer();
   if (fm) { if (!fichaOpen(fm[1])) openFicha(fm[1], { push: false }); return; }
   closeFicha(true);
   if (hsh === "#conversa") openChat(); else closeChat();
@@ -330,11 +337,12 @@ async function openFicha(ref, opts = {}) {
   }
   F.item = i;
   const fotos = Array.isArray(i.fotos) ? i.fotos : [];
-  const main = h("button", { class: "ficha-hero", type: "button", "aria-label": "Ver fotos em ecrã inteiro", onclick: () => openViewer(fotos, 0) },
+  const big = hdList(i);
+  const main = h("button", { class: "ficha-hero", type: "button", "aria-label": "Ver fotos em ecrã inteiro", onclick: () => openViewer(big, 0) },
     fotos.length ? h("span", { class: "count" }, `1 / ${fotos.length}`) : h("span", { class: "count" }, "Sem fotos"));
   if (fotos[0]) main.style.backgroundImage = `url("${fotos[0]}")`;
   const thumbs = fotos.length > 1 ? h("div", { class: "thumbs" }, fotos.map((u, k) => {
-    const b = h("button", { type: "button", class: "thumb", "aria-label": `Foto ${k + 1}`, onclick: () => openViewer(fotos, k) });
+    const b = h("button", { type: "button", class: "thumb", "aria-label": `Foto ${k + 1}`, onclick: () => openViewer(big, k) });
     b.style.backgroundImage = `url("${u}")`;
     return b;
   })) : null;
@@ -409,9 +417,9 @@ function goChat(text) {
 // ---------- fotos em ecrã inteiro ----------
 const V = { el: null, list: [], i: 0, x0: null };
 
-function openViewer(list, i) {
+function openViewer(list, i, opts = {}) {
   if (!list.length) return;
-  V.list = list; V.i = i;
+  V.list = list; V.i = i; V.ref = opts.ref || "";
   if (!V.el) {
     V.img = h("img", { alt: "" });
     V.count = h("div", { class: "v-count" });
@@ -420,7 +428,8 @@ function openViewer(list, i) {
       h("button", { class: "v-nav prev", type: "button", "aria-label": "Foto anterior", onclick: () => stepViewer(-1) }, "‹"),
       V.img,
       h("button", { class: "v-nav next", type: "button", "aria-label": "Foto seguinte", onclick: () => stepViewer(1) }, "›"),
-      V.count);
+      V.count,
+      V.fichaBtn = h("button", { class: "v-ficha btn btn-white", type: "button", onclick: () => { const r = V.ref; closeViewer(); history.replaceState(null, "", location.href.split("#")[0] + "#conversa"); openFicha(r); } }, "Ver ficha do imóvel"));
     V.el.addEventListener("touchstart", (e) => { V.x0 = e.touches[0].clientX; }, { passive: true });
     V.el.addEventListener("touchend", (e) => {
       if (V.x0 === null) return;
@@ -436,8 +445,10 @@ function openViewer(list, i) {
     document.body.append(V.el);
   }
   V.el.hidden = false;
+  V.fichaBtn.hidden = !V.ref;
+  document.body.classList.add("no-scroll");
   showViewer();
-  history.pushState({ foto: true }, "", `#imovel=${encodeURIComponent(F.ref)}/foto`);
+  history.pushState({ viewer: true }, "", location.href);
 }
 
 function stepViewer(d) { V.i = (V.i + d + V.list.length) % V.list.length; showViewer(); }
@@ -451,4 +462,8 @@ function showViewer() {
   if (c) c.textContent = `${V.i + 1} / ${V.list.length}`;
 }
 
-function closeViewer() { if (V.el) V.el.hidden = true; }
+function closeViewer() {
+  if (!V.el || V.el.hidden) return;
+  V.el.hidden = true;
+  if (!F.el || F.el.hidden) document.body.classList.remove("no-scroll");
+}

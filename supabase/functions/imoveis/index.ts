@@ -13,7 +13,7 @@ const PUBLIC_FIELDS = [
 ];
 const MAX_AGE_MS = 15 * 60_000;
 const MAX_FOTOS = 10;
-const COPY_PER_RUN = 40;
+const COPY_PER_RUN = 60;
 const FOTO_HOSTS = (Deno.env.get("FOTOS_HOSTS") ?? "i.maxwork.pt").split(",").map((s) => s.trim());
 
 function splitFotos(v: unknown): string[] {
@@ -37,30 +37,39 @@ function toPublic(p: Record<string, unknown>) {
   return out;
 }
 
+// Versão grande (1200 px) para as fotos em ecrã inteiro: o servidor da RE/MAX usa /l-view/ em vez de /l-feat/.
+const hdOf = (src: string) => src.replace("/l-feat/", "/l-view/");
+
 async function syncFotoRows(rows: { ref: string; data: Record<string, unknown> }[]) {
   const sb = db();
-  const { data: existing } = await sb.from("imovel_fotos").select("ref, pos, src");
-  const have = new Map((existing ?? []).map((r) => [`${r.ref}#${r.pos}`, r.src]));
+  const { data: existing } = await sb.from("imovel_fotos").select("ref, pos, hd, src");
+  const key = (ref: string, pos: number, hd: boolean) => `${ref}#${pos}#${hd ? 1 : 0}`;
+  const have = new Map((existing ?? []).map((r) => [key(r.ref, r.pos, r.hd), r.src]));
   const upserts: Record<string, unknown>[] = [];
   const keep = new Set<string>();
   for (const r of rows) {
     (r.data.fotos as string[]).forEach((src, pos) => {
-      keep.add(`${r.ref}#${pos}`);
-      if (have.get(`${r.ref}#${pos}`) !== src) upserts.push({ ref: r.ref, pos, src, path: null, copied_at: null, error: null });
+      for (const hd of [false, true]) {
+        const s2 = hd ? hdOf(src) : src;
+        if (hd && s2 === src) continue;
+        keep.add(key(r.ref, pos, hd));
+        if (have.get(key(r.ref, pos, hd)) !== s2) upserts.push({ ref: r.ref, pos, hd, src: s2, path: null, copied_at: null, error: null });
+      }
     });
   }
-  if (upserts.length) await sb.from("imovel_fotos").upsert(upserts, { onConflict: "ref,pos" });
-  const stale = (existing ?? []).filter((r) => !keep.has(`${r.ref}#${r.pos}`));
-  for (const s of stale) await sb.from("imovel_fotos").delete().eq("ref", s.ref).eq("pos", s.pos);
+  if (upserts.length) await sb.from("imovel_fotos").upsert(upserts, { onConflict: "ref,pos,hd" });
+  const stale = (existing ?? []).filter((r) => !keep.has(key(r.ref, r.pos, r.hd)));
+  for (const x of stale) await sb.from("imovel_fotos").delete().eq("ref", x.ref).eq("pos", x.pos).eq("hd", x.hd);
 }
 
 async function copyMissing() {
   const sb = db();
   const { data: todo } = await sb
     .from("imovel_fotos")
-    .select("ref, pos, src")
+    .select("ref, pos, hd, src")
     .is("path", null)
     .is("error", null)
+    .order("hd")
     .order("pos")
     .limit(COPY_PER_RUN);
   for (const f of todo ?? []) {
@@ -71,12 +80,12 @@ async function copyMissing() {
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (bytes.length > 5 * 1024 * 1024) throw new Error("foto maior que 5 MB");
       const ext = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
-      const path = `${f.ref}/${f.pos}.${ext}`;
+      const path = `${f.ref}/${f.hd ? "hd/" : ""}${f.pos}.${ext}`;
       const { error } = await sb.storage.from("fotos").upload(path, bytes, { contentType: type, upsert: true, cacheControl: "604800" });
       if (error) throw error;
-      await sb.from("imovel_fotos").update({ path, copied_at: new Date().toISOString() }).eq("ref", f.ref).eq("pos", f.pos);
+      await sb.from("imovel_fotos").update({ path, copied_at: new Date().toISOString() }).eq("ref", f.ref).eq("pos", f.pos).eq("hd", f.hd);
     } catch (e) {
-      await sb.from("imovel_fotos").update({ error: String(e).slice(0, 300) }).eq("ref", f.ref).eq("pos", f.pos);
+      await sb.from("imovel_fotos").update({ error: String(e).slice(0, 300) }).eq("ref", f.ref).eq("pos", f.pos).eq("hd", f.hd);
     }
   }
 }
@@ -105,17 +114,21 @@ async function refresh() {
   await syncFotoRows(rows.filter((r) => r.estado === "disponivel" || r.estado === "reservado"));
 }
 
-// Troca os links originais pela cópia no Storage, quando já existe.
+// Troca os links originais pela cópia no Storage, quando já existe. fotos = cartões; fotos_hd = ecrã inteiro.
 async function withFotos(items: Record<string, unknown>[]) {
   const refs = items.map((i) => String(i.referencia)).filter(Boolean);
   if (!refs.length) return items;
-  const { data } = await db().from("imovel_fotos").select("ref, pos, src, path").in("ref", refs).not("path", "is", null);
+  const { data } = await db().from("imovel_fotos").select("ref, pos, hd, src, path").in("ref", refs).not("path", "is", null);
   const base = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/fotos/`;
   const copied = new Map((data ?? []).map((r) => [`${r.ref}#${r.src}`, base + r.path]));
-  return items.map((i) => ({
-    ...i,
-    fotos: ((i.fotos as string[]) ?? []).map((src) => copied.get(`${i.referencia}#${src}`) ?? src),
-  }));
+  return items.map((i) => {
+    const src = (i.fotos as string[]) ?? [];
+    return {
+      ...i,
+      fotos: src.map((u) => copied.get(`${i.referencia}#${u}`) ?? u),
+      fotos_hd: src.map((u) => copied.get(`${i.referencia}#${hdOf(u)}`) ?? hdOf(u)),
+    };
+  });
 }
 
 Deno.serve(async (req) => {
