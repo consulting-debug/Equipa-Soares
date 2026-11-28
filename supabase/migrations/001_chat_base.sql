@@ -51,3 +51,8 @@ create table public.imovel_fotos (
 alter table public.imovel_fotos enable row level security;
 grant select, insert, update, delete on public.imovel_fotos to service_role;
 revoke all on public.imovel_fotos from anon, authenticated;
+
+-- Fotos em alta resolução (l-view, 1200x800) guardadas em fotos/<ref>/hd/<pos>.jpg
+alter table imovel_fotos add column if not exists hd boolean not null default false;
+alter table imovel_fotos drop constraint if exists imovel_fotos_pkey;
+alter table imovel_fotos add primary key (ref, pos, hd);
