@@ -66,7 +66,7 @@ async function loadFeatured() {
     const list = [...groups.values()].sort((a, b) => Number(b.preco || 0) - Number(a.preco || 0)).slice(0, 8);
     if (!list.length) { box.append(h("div", { class: "empty muted" }, "Diga-nos o que procura e mostramos as opções.")); return; }
     for (const i of list) {
-      const card = propCard(i, () => openChat(`Quero saber mais sobre: ${i.titulo} (ref. ${i.referencia})`, { localRef: i.referencia }));
+      const card = propCard(i, () => openFicha(i.referencia));
       if (i._n > 1) $(".badge", card).textContent = `${i._n} unidades`;
       box.append(card);
     }
@@ -76,8 +76,7 @@ async function loadFeatured() {
 }
 
 // ---------- conversa ----------
-const S = { conv: null, lastId: 0, waitingSince: 0, timer: null, ctx: { intent: "", ref: "" }, form: null, leadSent: false };
-const SILENT = "Já deixei o meu contacto.";
+const S = { conv: null, lastId: 0, waitingSince: 0, timer: null };
 const stream = () => $("#stream");
 
 function saveConv() { try { localStorage.setItem("es_conv", JSON.stringify(S.conv)); } catch { /* sem armazenamento */ } }
@@ -110,10 +109,11 @@ function typing(on) {
 }
 
 // Marcas que o bot do Closebot pode escrever (ver docs/closebot.md):
-// [IMOVEL:ref]  [IMOVEIS:zona=Loures; tipologia=T3; max=900000]  [FORMULARIO]  [OPCOES: A | B | C]
+// [IMOVEL:ref]  [IMOVEIS:zona=Loures; tipologia=T3; max=900000]  [OPCOES: A | B | C]
+// ([LEAD: ...] é retirada no servidor; [FORMULARIO] já não é usada e é ignorada.)
 // O texto e os blocos aparecem pela ordem em que o bot os escreveu (frase do imóvel, depois o cartão).
 function renderBot(text) {
-  const re = /\[(IMOVEL|IMOVEIS|FORMULARIO|OPCOES)(?::([^\]]*))?\]/gi;
+  const re = /\[(IMOVEL|IMOVEIS|FORMULARIO|OPCOES|LEAD)(?::([^\]]*))?\]/gi;
   let options = null, last = 0, m, first = true;
   const bubble = (t) => {
     t = t.replace(/\n{3,}/g, "\n\n").trim();
@@ -128,7 +128,6 @@ function renderBot(text) {
     const kind = m[1].toUpperCase(), arg = (m[2] || "").trim();
     if (kind === "IMOVEL" && arg) stream().append(imovelBlock(arg));
     if (kind === "IMOVEIS") stream().append(listaBlock(arg));
-    if (kind === "FORMULARIO") showForm(true);
     if (kind === "OPCOES") options = arg.split("|").map((s) => s.trim()).filter(Boolean);
   }
   bubble(text.slice(last));
@@ -137,11 +136,8 @@ function renderBot(text) {
 
 function renderMsg(m) {
   S.lastId = Math.max(S.lastId, m.id || 0);
-  if (m.role === "user") { if (m.body !== SILENT) stream().append(h("div", { class: "msg-user" }, m.body)); }
-  else if (m.role === "system") {
-    if (/Pedido enviado/i.test(m.body)) { S.leadSent = true; S.form?.remove(); S.form = null; }
-    stream().append(h("div", { class: "msg-system" }, m.body));
-  }
+  if (m.role === "user") stream().append(h("div", { class: "msg-user" }, m.body));
+  else if (m.role === "system") stream().append(h("div", { class: "msg-system" }, m.body));
   else renderBot(m.body);
   scrollDown();
 }
@@ -154,7 +150,9 @@ function imovelBlock(ref) {
       box.replaceChildren(h("div", { class: "body notice" }, `${i.titulo || "Este imóvel"} está ${i.estado}. Posso mostrar-lhe semelhantes.`));
       return;
     }
-    const ph = h("div", { class: "ph" }, h("span", { class: "badge" }, badgeFor(i)));
+    const ph = h("button", { class: "ph", type: "button", "aria-label": `Ver ficha: ${i.titulo}`, onclick: () => openFicha(i.referencia) },
+      h("span", { class: "badge" }, badgeFor(i)),
+      Array.isArray(i.fotos) && i.fotos.length > 1 ? h("span", { class: "badge" }, `${i.fotos.length} fotos`) : null);
     if (photo(i)) ph.style.backgroundImage = `url("${photo(i)}")`;
     const facts = [
       i.tipologia, i.area_util && `${i.area_util} m² úteis`, i.quartos && `${i.quartos} quartos`,
@@ -167,8 +165,8 @@ function imovelBlock(ref) {
       h("div", { class: "price" }, price(i)),
       h("div", { class: "facts" }, facts.map((f) => h("span", {}, f))),
       h("div", { class: "actions" },
-        h("button", { class: "btn", type: "button", onclick: () => { S.ctx.ref = i.referencia; send(`Quero visitar o imóvel ${i.referencia}`); showForm(); } }, "Quero visitar"),
-        i.link && h("a", { class: "btn btn-line", href: i.link, target: "_blank", rel: "noopener" }, "Ver anúncio"),
+        h("button", { class: "btn", type: "button", onclick: () => send(`Quero visitar o imóvel ${i.referencia}`) }, "Quero visitar"),
+        h("button", { class: "btn btn-line", type: "button", onclick: () => openFicha(i.referencia) }, "Ver ficha"),
       ),
     ));
     scrollDown();
@@ -182,67 +180,10 @@ function listaBlock(q) {
   const box = h("div", { class: "rich-list" }, h("div", { class: "notice" }, "A procurar…"));
   api(`imoveis?${params}`).then((d) => {
     if (!d.imoveis?.length) { box.replaceChildren(h("div", { class: "notice" }, "Não há imóveis disponíveis com esses critérios neste momento.")); return; }
-    box.replaceChildren(...d.imoveis.slice(0, 8).map((i) => propCard(i, () => { S.ctx.ref = i.referencia; send(`Quero saber mais sobre o imóvel ${i.referencia}`); })));
+    box.replaceChildren(...d.imoveis.slice(0, 8).map((i) => propCard(i, () => openFicha(i.referencia))));
     scrollDown();
   }).catch(() => box.replaceChildren(h("div", { class: "notice" }, "Não consegui carregar os imóveis.")));
   return box;
-}
-
-// O formulário aparece sempre no fim da conversa: se o bot o pedir outra vez, o anterior (por preencher) muda para baixo.
-function showForm(fromBot = false) {
-  if (S.leadSent) {
-    if (fromBot) stream().append(h("div", { class: "msg-system" }, "Já recebemos o seu contacto. Um consultor vai ligar-lhe."));
-    return;
-  }
-  if (!S.form) S.form = leadForm();
-  stream().append(S.form);   // append move o formulário existente para o fim
-  scrollDown();
-  setTimeout(() => S.form?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
-}
-
-function leadForm() {
-  let sell = "";
-  const name = h("input", { type: "text", autocomplete: "name", placeholder: "O seu nome" });
-  const phone = h("input", { type: "tel", autocomplete: "tel", inputmode: "tel", placeholder: "+351 9__ ___ ___" });
-  const consent = h("input", { type: "checkbox" });
-  const err = h("div", { class: "err", role: "alert" });
-  const yes = h("button", { type: "button", "aria-pressed": "false" }, "Sim");
-  const no = h("button", { type: "button", "aria-pressed": "false" }, "Não");
-  const pick = (v) => { sell = v; yes.setAttribute("aria-pressed", v === "Sim"); no.setAttribute("aria-pressed", v === "Não"); };
-  yes.onclick = () => pick("Sim"); no.onclick = () => pick("Não");
-  const submit = h("button", { class: "btn", type: "submit" }, "Marcar visita");
-
-  const form = h("form", { class: "leadform" },
-    h("label", { class: "f" }, "Nome", name),
-    h("label", { class: "f" }, "Telemóvel", phone),
-    h("div", { style: "font-size:13px;font-weight:500" }, "Precisa de vender uma casa para comprar?"),
-    h("div", { class: "yn" }, yes, no),
-    h("label", { class: "consent" }, consent, "Aceito ser contactado pela Equipa Soares sobre este pedido."),
-    err, submit,
-  );
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    err.textContent = "";
-    submit.disabled = true; submit.textContent = "A enviar…";
-    try {
-      await ensureConv();
-      await api("lead", {
-        ...S.conv, name: name.value, phone: phone.value, needs_to_sell: sell, consent: consent.checked,
-        intent: S.ctx.intent, property_ref: S.ctx.ref,
-      });
-      const first = name.value.trim().split(" ")[0];
-      S.leadSent = true; S.form = null;
-      form.replaceWith(h("div", { class: "done" },
-        h("div", { style: "font-size:12px;font-weight:600;letter-spacing:.1em" }, "PEDIDO ENVIADO"),
-        h("div", { style: "margin-top:6px" }, `Obrigado, ${first}! Um consultor liga-lhe para combinar o dia e a hora.`),
-      ));
-      send(SILENT, { silent: true });
-    } catch (ex) {
-      err.textContent = ex.message || "Não foi possível enviar. Tente de novo.";
-      submit.disabled = false; submit.textContent = "Marcar visita";
-    }
-  });
-  return form;
 }
 
 async function poll(throwOnAuth = false) {
@@ -269,7 +210,6 @@ function schedule() {
 async function send(text, opts = {}) {
   text = String(text || "").trim();
   if (!text) return;
-  if (!S.ctx.intent) S.ctx.intent = /vend/i.test(text) ? "Vender" : /arrend/i.test(text) ? "Arrendar" : /promotor|projeto/i.test(text) ? "Promotor" : /compr|procur|T\d|moradia|apartamento/i.test(text) ? "Comprar" : "";
   setChips([]);
   try {
     await ensureConv();
@@ -337,12 +277,177 @@ $("#back").addEventListener("click", () => {
   if (history.state?.chat) history.back();
   else { history.replaceState(null, "", location.pathname + location.search); closeChat(); }
 });
-window.addEventListener("popstate", () => { if (location.hash !== "#conversa") closeChat(); else openChat(); });
+// Endereços: #conversa (chat), #imovel=<ref> (ficha), #imovel=<ref>/foto (fotos em ecrã inteiro).
+window.addEventListener("popstate", route);
+function route() {
+  const hsh = decodeURIComponent(location.hash);
+  const fm = hsh.match(/^#imovel=([^/]+)(\/foto)?/);
+  if (!fm || !fm[2]) closeViewer(true);
+  if (fm) { if (!fichaOpen(fm[1])) openFicha(fm[1], { push: false }); return; }
+  closeFicha(true);
+  if (hsh === "#conversa") openChat(); else closeChat();
+}
 
 // Exemplos a rodar na barra do topo.
 const examples = ["Ex.: T3 perto de Lisboa até 400 mil", "Ex.: Arrendar T2 em Lisboa", "Ex.: Quanto vale a minha casa?", "Ex.: Moradia com jardim"];
 let ex = 0;
 setInterval(() => { ex = (ex + 1) % examples.length; $("#hero-q").placeholder = examples[ex]; }, 2600);
 
-if (location.hash === "#conversa") openChat();
+if (location.hash) route();
 loadFeatured();
+
+// ---------- ficha do imóvel (página por cima do início ou do chat) ----------
+const F = { el: null, ref: "", item: null };
+
+function fichaOpen(ref) { return F.el && !F.el.hidden && F.ref === ref; }
+
+function cleanResumo(t) {
+  return String(t || "")
+    .replace(/\s*Referência [\d-]+\.?/gi, "")
+    .replace(/\s*Só para quem procura arrendar\.?/gi, "")
+    .replace(/\s*Para o distinguir:[^.]*\.?/gi, "")
+    .trim();
+}
+
+async function openFicha(ref, opts = {}) {
+  if (!F.el) {
+    F.el = h("div", { class: "ficha", id: "ficha", role: "dialog", "aria-modal": "true", "aria-label": "Ficha do imóvel", hidden: true });
+    document.body.append(F.el);
+  }
+  F.ref = ref;
+  F.el.replaceChildren(h("div", { class: "ficha-loading muted" }, "A abrir o imóvel…"));
+  F.el.hidden = false;
+  document.body.classList.add("no-scroll");
+  if (opts.push !== false) history.pushState({ ficha: ref }, "", `#imovel=${encodeURIComponent(ref)}`);
+  const i = await getImovel(ref);
+  if (F.ref !== ref) return;
+  if (!i || (i.estado && i.estado !== "disponivel")) {
+    F.el.replaceChildren(fichaTop(i), h("div", { class: "ficha-body" },
+      h("p", {}, i ? `${i.titulo || "Este imóvel"} já não está disponível.` : "Não encontrámos este imóvel."),
+      h("button", { class: "btn", type: "button", onclick: () => goChat("Procuro imóveis semelhantes") }, "Ver semelhantes no chat")));
+    return;
+  }
+  F.item = i;
+  const fotos = Array.isArray(i.fotos) ? i.fotos : [];
+  const main = h("button", { class: "ficha-hero", type: "button", "aria-label": "Ver fotos em ecrã inteiro", onclick: () => openViewer(fotos, 0) },
+    fotos.length ? h("span", { class: "count" }, `1 / ${fotos.length}`) : h("span", { class: "count" }, "Sem fotos"));
+  if (fotos[0]) main.style.backgroundImage = `url("${fotos[0]}")`;
+  const thumbs = fotos.length > 1 ? h("div", { class: "thumbs" }, fotos.map((u, k) => {
+    const b = h("button", { type: "button", class: "thumb", "aria-label": `Foto ${k + 1}`, onclick: () => openViewer(fotos, k) });
+    b.style.backgroundImage = `url("${u}")`;
+    return b;
+  })) : null;
+
+  const facts = [
+    ["Tipologia", i.tipologia], ["Área útil", i.area_util && `${i.area_util} m²`], ["Área bruta", i.area_bruta && `${i.area_bruta} m²`],
+    ["Quartos", i.quartos], ["Casas de banho", i.casas_de_banho], ["Piso", i.tipo === "apartamento" && i.piso !== undefined ? (Number(i.piso) === 0 ? "R/C" : `${i.piso}.º`) : null],
+    ["Elevador", i.elevador === "sim" ? "Sim" : i.elevador === "nao" ? "Não" : null], ["Garagem", i.lugares_garagem ? `${i.lugares_garagem} lugar${i.lugares_garagem > 1 ? "es" : ""}` : null],
+    ["Terreno", i.terreno && `${i.terreno} m²`], ["Ano", i.ano_construcao && (Number(i.ano_construcao) > new Date().getFullYear() ? "Construção nova" : i.ano_construcao)],
+  ].filter(([, v]) => v !== undefined && v !== null && v !== "" && v !== 0);
+
+  const baixou = i.preco_anterior && Number(i.preco_anterior) > Number(i.preco);
+  F.el.replaceChildren(
+    fichaTop(i),
+    main, thumbs,
+    h("div", { class: "ficha-body" },
+      h("div", { class: "place" }, `${place(i)} · Ref. ${i.referencia}`),
+      h("h1", {}, i.titulo || `${i.tipologia || ""} ${i.tipo || ""}`),
+      h("div", { class: "price-row" },
+        h("span", { class: "price" }, price(i)),
+        baixou ? h("span", { class: "old" }, euro(i.preco_anterior)) : null,
+        baixou ? h("span", { class: "badge down" }, "Baixou de preço") : null),
+      h("div", { class: "grid" }, facts.map(([k, v]) => h("div", { class: "cell" }, h("div", { class: "k" }, k), h("div", { class: "v" }, String(v))))),
+      i.resumo_bot ? h("div", { class: "sobre" }, h("h2", {}, "Sobre este imóvel"), h("p", {}, cleanResumo(i.resumo_bot))) : null,
+      i.consultor ? h("div", { class: "consultor" }, h("div", { class: "avatar" }, i.consultor.split(" ").map((x) => x[0]).slice(0, 2).join("")),
+        h("div", {}, h("div", { class: "k" }, "Consultor responsável"), h("div", { class: "v" }, i.consultor))) : null,
+      i.link ? h("a", { class: "link small", href: i.link, target: "_blank", rel: "noopener" }, "Ver anúncio completo no remax.pt") : null,
+    ),
+    h("div", { class: "ficha-cta" },
+      h("button", { class: "btn btn-line", type: "button", onclick: () => goChat(`Tenho uma pergunta sobre o imóvel ${i.titulo} (ref. ${i.referencia})`) }, "Perguntar"),
+      h("button", { class: "btn", type: "button", onclick: () => goChat(`Quero visitar o imóvel ${i.titulo} (ref. ${i.referencia})`) }, "Quero visitar"),
+    ),
+  );
+  F.el.scrollTop = 0;
+  $(".ficha-top .back", F.el)?.focus({ preventScroll: true });
+}
+
+function fichaTop(i) {
+  return h("div", { class: "ficha-top" },
+    h("button", { class: "back", type: "button", "aria-label": "Fechar ficha", onclick: () => history.back() },
+      h("span", { "aria-hidden": "true" }, "‹")),
+    h("div", { class: "logo" }, h("b", {}, "EQUIPA"), h("span", {}, "SOARES")),
+    i?.link ? h("button", { class: "btn-ghost small dark", type: "button", onclick: () => share(i) }, "Partilhar") : h("span"));
+}
+
+async function share(i) {
+  const url = `${location.origin}${location.pathname}#imovel=${encodeURIComponent(i.referencia)}`;
+  try { if (navigator.share) await navigator.share({ title: i.titulo, url }); else { await navigator.clipboard.writeText(url); toast("Link copiado"); } } catch { /* cancelado */ }
+}
+
+function toast(t) {
+  const el = h("div", { class: "toast", role: "status" }, t);
+  document.body.append(el);
+  setTimeout(() => el.remove(), 2200);
+}
+
+function closeFicha(fromRoute = false) {
+  if (!F.el || F.el.hidden) return;
+  F.el.hidden = true;
+  F.ref = "";
+  document.body.classList.remove("no-scroll");
+  if (!fromRoute && location.hash.startsWith("#imovel=")) history.back();
+}
+
+// Fecha a ficha e continua na conversa com a mensagem pedida.
+function goChat(text) {
+  closeFicha(true);
+  history.replaceState(null, "", location.pathname + location.search);
+  openChat(text);
+}
+
+// ---------- fotos em ecrã inteiro ----------
+const V = { el: null, list: [], i: 0, x0: null };
+
+function openViewer(list, i) {
+  if (!list.length) return;
+  V.list = list; V.i = i;
+  if (!V.el) {
+    V.img = h("img", { alt: "" });
+    V.count = h("div", { class: "v-count" });
+    V.el = h("div", { class: "viewer", role: "dialog", "aria-modal": "true", "aria-label": "Fotos do imóvel", hidden: true },
+      h("button", { class: "v-close", type: "button", "aria-label": "Fechar fotos", onclick: () => history.back() }, "×"),
+      h("button", { class: "v-nav prev", type: "button", "aria-label": "Foto anterior", onclick: () => stepViewer(-1) }, "‹"),
+      V.img,
+      h("button", { class: "v-nav next", type: "button", "aria-label": "Foto seguinte", onclick: () => stepViewer(1) }, "›"),
+      V.count);
+    V.el.addEventListener("touchstart", (e) => { V.x0 = e.touches[0].clientX; }, { passive: true });
+    V.el.addEventListener("touchend", (e) => {
+      if (V.x0 === null) return;
+      const dx = e.changedTouches[0].clientX - V.x0; V.x0 = null;
+      if (Math.abs(dx) > 40) stepViewer(dx < 0 ? 1 : -1);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!V.el || V.el.hidden) return;
+      if (e.key === "ArrowRight") stepViewer(1);
+      if (e.key === "ArrowLeft") stepViewer(-1);
+      if (e.key === "Escape") history.back();
+    });
+    document.body.append(V.el);
+  }
+  V.el.hidden = false;
+  showViewer();
+  history.pushState({ foto: true }, "", `#imovel=${encodeURIComponent(F.ref)}/foto`);
+}
+
+function stepViewer(d) { V.i = (V.i + d + V.list.length) % V.list.length; showViewer(); }
+
+function showViewer() {
+  V.img.src = V.list[V.i];
+  V.img.alt = `Foto ${V.i + 1} de ${V.list.length}`;
+  V.count.textContent = `${V.i + 1} / ${V.list.length}`;
+  [1, -1].forEach((d) => { const im = new Image(); im.src = V.list[(V.i + d + V.list.length) % V.list.length]; });
+  const c = F.el && $(".ficha-hero .count", F.el);
+  if (c) c.textContent = `${V.i + 1} / ${V.list.length}`;
+}
+
+function closeViewer() { if (V.el) V.el.hidden = true; }

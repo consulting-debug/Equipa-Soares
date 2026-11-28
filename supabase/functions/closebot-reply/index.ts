@@ -2,6 +2,7 @@
 // Configurar no Closebot: POST para .../closebot-reply (opcional: ?secret=<CLOSEBOT_REPLY_SECRET>)
 // com corpo JSON {"contact_id": contact_id, "message": ai_reply} (variáveis do Closebot).
 import { db, json, safeEqual } from "../_shared/util.ts";
+import { createLead, extractLeads, leadFromMarker, validLead } from "../_shared/leads.ts";
 
 function pick(o: Record<string, unknown>, keys: string[]): string {
   for (const k of keys) {
@@ -38,7 +39,17 @@ Deno.serve(async (req) => {
   const { data: conv } = await sb.from("conversations").select("id").eq("id", contactId).gte("last_message_at", since).maybeSingle();
   if (!conv) return json(req, { error: "conversa desconhecida" }, 404);
 
-  const { error } = await sb.from("messages").insert({ conversation_id: contactId, role: "bot", body: message.slice(0, 4000) });
+  // O bot pode juntar uma marca [LEAD: ...] com os dados pedidos na conversa: grava o lead e não a mostra.
+  const { visible, leads } = extractLeads(message);
+  for (const f of leads) {
+    const lead = leadFromMarker(contactId, f);
+    const problem = validLead(lead);
+    if (problem) { console.error("lead ignorado:", problem, JSON.stringify(f).slice(0, 300)); continue; }
+    try { await createLead(lead); } catch (e) { console.error("createLead", String(e)); }
+  }
+  if (!visible) return json(req, { ok: true, leads: leads.length });
+
+  const { error } = await sb.from("messages").insert({ conversation_id: contactId, role: "bot", body: visible.slice(0, 4000) });
   if (error) return json(req, { error: error.message }, 500);
   await sb.from("conversations").update({ last_message_at: new Date().toISOString() }).eq("id", contactId);
   return json(req, { ok: true });
