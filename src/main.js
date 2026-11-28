@@ -53,8 +53,20 @@ async function loadFeatured() {
     const d = await api("imoveis");
     box.replaceChildren();
     if (!d.imoveis?.length) { box.append(h("div", { class: "empty muted" }, "Diga-nos o que procura e mostramos as opções.")); return; }
-    for (const i of d.imoveis.slice(0, 8)) {
-      box.append(propCard(i, () => openChat(`Quero saber mais sobre: ${i.titulo} (ref. ${i.referencia})`, { localRef: i.referencia })));
+    // Montra: só casas (apartamentos e moradias), um cartão por empreendimento, do mais caro para o mais barato.
+    const groups = new Map();
+    for (const i of d.imoveis) {
+      if (!["apartamento", "moradia"].includes(String(i.tipo))) continue;
+      const key = String(i.titulo || i.referencia).toLowerCase();
+      if (!groups.has(key)) groups.set(key, { ...i, _n: 0 });
+      groups.get(key)._n++;
+    }
+    const list = [...groups.values()].sort((a, b) => Number(b.preco || 0) - Number(a.preco || 0)).slice(0, 8);
+    if (!list.length) { box.append(h("div", { class: "empty muted" }, "Diga-nos o que procura e mostramos as opções.")); return; }
+    for (const i of list) {
+      const card = propCard(i, () => openChat(`Quero saber mais sobre: ${i.titulo} (ref. ${i.referencia})`, { localRef: i.referencia }));
+      if (i._n > 1) $(".badge", card).textContent = `${i._n} unidades`;
+      box.append(card);
     }
   } catch {
     box.replaceChildren(h("div", { class: "empty muted" }, "Diga-nos o que procura e mostramos as opções."));
