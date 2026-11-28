@@ -150,7 +150,6 @@ function imovelBlock(ref) {
       box.replaceChildren(h("div", { class: "body notice" }, `${i.titulo || "Este imóvel"} está ${i.estado}. Posso mostrar-lhe semelhantes.`));
       return;
     }
-    S.ctx.ref = i.referencia;
     const ph = h("div", { class: "ph" }, h("span", { class: "badge" }, badgeFor(i)));
     if (photo(i)) ph.style.backgroundImage = `url("${photo(i)}")`;
     const facts = [
