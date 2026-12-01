@@ -176,7 +176,9 @@ export async function createLead(l: LeadInput) {
       "contact.zona": pickMany(l.zone, ZONAS, "Outra"),
       "contact.tipologia": pickMany(l.typology, TIPOLOGIAS),
       "contact.oramento_mximo_escalo": escalao(l.budget),
-      "contact.imvel_de_interesse_referncia": l.property_ref || undefined,
+      // O campo só aceita UMA referência (lida pela escala, pela página dos consultores e pelo CPCV): fica a primeira.
+      // A lista completa vai no resumo (Key insights, linha "Imóvel(is):"), de onde a página dos consultores liga as restantes.
+      "contact.imvel_de_interesse_referncia": (l.property_ref ?? "").match(/\d{6,12}-\d{1,6}/)?.[0] || undefined,
       "contact.precisa_de_vender_para_comprar": pick(l.needs_to_sell, ["Sim", "Não", "Não sabe"]),
       "contact.key_insights": summary,
       "contact.data_do_consentimento": today,
