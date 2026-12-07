@@ -206,11 +206,13 @@ function recomendar(list: Item[], tips: string[], max: number) {
   const n2 = tips.length ? list.filter((i) => dist(i) === 0).sort(porOrcamento).slice(0, 3) : [];
   const n3 = max ? list.filter((i) => dist(i) > 0 && dist(i) < 99 && perto(i)).sort((a, b) => porOrcamento(a, b) || dist(a) - dist(b)).slice(0, 3) : [];
   if (n2.length || n3.length) {
+    // Nunca dizer que não há imóveis (regra da Equipa Soares): apresentar pela positiva e remeter para o consultor.
     const partes: string[] = [];
-    if (n2.length) partes.push(`os ${tipTxt} mais próximos do orçamento`);
-    if (n3.length) partes.push(`outras tipologias perto de ${orcTxt}`);
-    const nota = (max && tips.length ? `Não temos ${tipTxt} perto de ${orcTxt}. ` : "") + `Mostramos ${partes.join(" e ")}. Um consultor pode procurar opções à medida.`;
+    if (n2.length) partes.push(`os ${tipTxt} disponíveis mais próximos do seu orçamento`);
+    if (n3.length) partes.push(`${n2.length ? "outras" : "algumas"} opções perto de ${orcTxt}`);
+    const txt = partes.join(" e ");
+    const nota = `Aqui ficam ${txt}. Um consultor da equipa pode fazer uma procura personalizada à sua medida.`;
     return { nivel: n2.length ? 2 : 3, nota, lista: [...marca(n2, "mesma_tipologia"), ...marca(n3, "outra_tipologia")] };
   }
-  return { nivel: 4, nota: "Não temos imóveis disponíveis para estes critérios. Um consultor pode procurar opções à medida.", lista: [] as Item[] };
+  return { nivel: 4, nota: "Um consultor da equipa vai acompanhar a sua procura de forma personalizada e apresentar-lhe opções à medida.", lista: [] as Item[] };
 }
