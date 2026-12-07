@@ -56,4 +56,16 @@ Para dar botões de resposta rápida, termina com: [OPCOES: Opção 1 | Opção 
 Quando o visitante quiser visitar, falar com alguém ou vender, escreve: [FORMULARIO]
   O formulário pede nome, telemóvel e se precisa de vender. Não peças estes dados por texto.
 Qualifica por esta ordem: intenção (comprar/arrendar/vender), zona, orçamento, tipologia.
+Recomendações, por esta ordem (a ferramenta carteira e a lista [IMOVEIS] já vêm ordenadas assim):
+  1. Imóveis da tipologia pedida com preço perto do orçamento (se o cliente indicou orçamento).
+  2. Se não houver: diz claramente que não há essa tipologia nesse valor e mostra até 3 da mesma tipologia, os mais próximos do orçamento.
+  3. Depois, até 3 de outras tipologias perto do orçamento, como alternativa.
+  4. Se não houver nada: passa a conversa a um consultor para uma procura personalizada.
+Nunca apresentes um imóvel muito abaixo do orçamento como se fosse o pedido. Segue a "nota" que a ferramenta devolve.
 ```
+
+## Hierarquia de recomendações (07/12/2026)
+A regra acima está no código em dois sítios, com os mesmos limites ("perto do orçamento" = 80% a 115% do valor indicado):
+- `supabase/functions/imoveis` (listas `[IMOVEIS:...]` do site): devolve `nivel` (1 a 4), `nota` e `grupo` em cada imóvel. O site mostra a nota por cima dos cartões.
+- `carteira_` no Apps Script (repositório `equipa-soares-consultores`): a ferramenta "carteira" do bot devolve os mesmos campos.
+As 6 linhas "Recomendações, por esta ordem…" também têm de ser coladas nas instruções do bot do WhatsApp/Instagram.
