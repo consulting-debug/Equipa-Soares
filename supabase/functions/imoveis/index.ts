@@ -165,12 +165,52 @@ Deno.serve(async (req) => {
   const norm = (v: unknown) => String(v ?? "").toLowerCase();
   if (f("negocio")) list = list.filter((i) => norm(i.negocio) === f("negocio"));
   if (f("tipo")) list = list.filter((i) => norm(i.tipo) === f("tipo"));
-  if (f("tipologia")) list = list.filter((i) => norm(i.tipologia) === f("tipologia"));
+  // Tipologias T0..T10 entram na hierarquia de recomendações (em baixo); outras (ex.: "loja") continuam a filtrar.
+  if (f("tipologia") && !/t\s?\d+/.test(f("tipologia"))) list = list.filter((i) => norm(i.tipologia) === f("tipologia"));
   if (f("zona")) list = list.filter((i) => [i.zona, i.concelho, i.freguesia, i.distrito].some((v) => norm(v).includes(f("zona"))));
-  const max = Number(url.searchParams.get("max") ?? 0);
-  if (max > 0) list = list.filter((i) => Number(i.preco ?? 0) <= max);
   const min = Number(url.searchParams.get("min") ?? 0);
   if (min > 0) list = list.filter((i) => Number(i.preco ?? 0) >= min);
-  list.sort((a, b) => Number(a.preco ?? 0) - Number(b.preco ?? 0));
-  return json(req, { total: list.length, imoveis: await withFotos(list.slice(0, 24)) });
+  const max = Number(url.searchParams.get("max") ?? 0);
+  const tips = (url.searchParams.get("tipologia") ?? "").match(/T\s?\d+/gi)?.map((t) => t.replace(/\s/g, "").toUpperCase()) ?? [];
+  if (!max && !tips.length) {
+    list.sort((a, b) => Number(a.preco ?? 0) - Number(b.preco ?? 0));
+    return json(req, { total: list.length, nivel: 0, imoveis: await withFotos(list.slice(0, 24)) });
+  }
+  const r = recomendar(list, tips, max);
+  return json(req, { total: r.lista.length, nivel: r.nivel, nota: r.nota, imoveis: await withFotos(r.lista) });
 });
+
+// ---------- Hierarquia de recomendações (reunião Equipa Soares, 07/12/2026) ----------
+// 1.º tipologia pedida com preço perto do orçamento; 2.º a mesma tipologia (até 3, as mais próximas do orçamento);
+// 3.º outras tipologias perto do orçamento (até 3); 4.º sem nada → consultor.
+// "Perto do orçamento" = entre 80% e 115% do valor indicado. A mesma regra está no carteira_ do Apps Script.
+const PERTO_MIN = 0.8, PERTO_MAX = 1.15;
+const TIPOS = ["T0", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10"];
+function distTip(a: string, b: unknown) {
+  const i = TIPOS.indexOf(a), j = TIPOS.indexOf(String(b ?? "").toUpperCase().replace(/\s/g, "").replace(/\+.*/, ""));
+  return i < 0 || j < 0 ? 99 : Math.abs(i - j);
+}
+type Item = Record<string, unknown>;
+function recomendar(list: Item[], tips: string[], max: number) {
+  const preco = (i: Item) => Number(i.preco ?? 0);
+  const perto = (i: Item) => !max || (preco(i) >= max * PERTO_MIN && preco(i) <= max * PERTO_MAX);
+  const dist = (i: Item) => tips.length ? Math.min(...tips.map((t) => distTip(t, i.tipologia))) : 0;
+  const porOrcamento = (a: Item, b: Item) => max ? Math.abs(preco(a) - max) - Math.abs(preco(b) - max) : preco(a) - preco(b);
+  const marca = (l: Item[], grupo: string) => l.map((i) => ({ ...i, grupo }));
+  const tipTxt = tips.join("/") || "essa procura";
+  const orcTxt = max ? Math.round(max).toLocaleString("pt-PT") + " €" : "";
+
+  const n1 = list.filter((i) => dist(i) === 0 && perto(i)).sort(porOrcamento);
+  if (n1.length) return { nivel: 1, nota: "", lista: marca(n1.slice(0, 8), "pedido") };
+
+  const n2 = tips.length ? list.filter((i) => dist(i) === 0).sort(porOrcamento).slice(0, 3) : [];
+  const n3 = max ? list.filter((i) => dist(i) > 0 && perto(i)).sort((a, b) => porOrcamento(a, b) || dist(a) - dist(b)).slice(0, 3) : [];
+  if (n2.length || n3.length) {
+    const partes = [];
+    if (n2.length) partes.push(`os ${tipTxt} mais próximos do orçamento`);
+    if (n3.length) partes.push(`outras tipologias perto de ${orcTxt}`);
+    const nota = (max && tips.length ? `Não temos ${tipTxt} perto de ${orcTxt}. ` : "") + `Mostramos ${partes.join(" e ")}. Um consultor pode procurar opções à medida.`;
+    return { nivel: n2.length ? 2 : 3, nota, lista: [...marca(n2, "mesma_tipologia"), ...marca(n3, "outra_tipologia")] };
+  }
+  return { nivel: 4, nota: "Não temos imóveis disponíveis para estes critérios. Um consultor pode procurar opções à medida.", lista: [] as Item[] };
+}

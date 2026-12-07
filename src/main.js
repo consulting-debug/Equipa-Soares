@@ -183,8 +183,9 @@ function listaBlock(q) {
   q.split(/[;&]/).map((p) => p.split("=").map((s) => s.trim())).forEach(([k, v]) => k && v && params.set(k.toLowerCase(), v));
   const box = h("div", { class: "rich-list" }, h("div", { class: "notice" }, "A procurar…"));
   api(`imoveis?${params}`).then((d) => {
-    if (!d.imoveis?.length) { box.replaceChildren(h("div", { class: "notice" }, "Não há imóveis disponíveis com esses critérios neste momento.")); return; }
-    box.replaceChildren(...d.imoveis.slice(0, 8).map((i) => propCard(i, () => openFicha(i.referencia))));
+    if (!d.imoveis?.length) { box.replaceChildren(h("div", { class: "notice" }, d.nota || "Não há imóveis disponíveis com esses critérios neste momento.")); return; }
+    // Hierarquia de recomendações: quando não há o pedido exato, a função explica o que está a mostrar (d.nota).
+    box.replaceChildren(...(d.nota ? [h("div", { class: "notice" }, d.nota)] : []), ...d.imoveis.slice(0, 8).map((i) => propCard(i, () => openFicha(i.referencia))));
     scrollDown();
   }).catch(() => box.replaceChildren(h("div", { class: "notice" }, "Não consegui carregar os imóveis.")));
   return box;

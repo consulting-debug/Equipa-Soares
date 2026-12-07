@@ -8,9 +8,11 @@ Landing page em que o chat está no centro da experiência. O visitante escreve 
 | Site | Vercel (este repositório) | Página inicial e ecrã do chat |
 | Base de dados e funções | Supabase, projeto `jzcicdwyofmjorzqpgbs` | Guarda as conversas, fala com o Closebot e com o GHL |
 | Bot | Closebot, bot "Equipa Soares – Web" | Conversa e qualifica |
-| CRM | GHL **Sandbox** (`MNMLBHemAaI166c6LJGb`) | Imóveis (objeto Imóveis) e leads |
+| CRM | GHL **"Inventivebox | Live"** (`MNMLBHemAaI166c6LJGb`, antiga Sandbox) | Imóveis (objeto Imóveis) e leads |
 
-**Proteção:** as funções recusam escrever num GHL que não seja o Sandbox, a menos que se defina `ALLOW_GHL_PRODUCTION=true`. Só se muda isso quando o piloto for aprovado.
+**Conta GHL (07/12/2026):** a conta `MNMLBHemAaI166c6LJGb`, antes "Inventivebox | SANDBOX", passou a chamar-se "Inventivebox | Live" e é a conta em produção. O ID não mudou.
+
+**Proteção:** as funções só escrevem na conta `MNMLBHemAaI166c6LJGb` (no código chama-se `SANDBOX_LOCATION`, nome antigo), a menos que se defina `ALLOW_GHL_PRODUCTION=true`. Como essa conta já é a de produção, não é preciso mudar nada; a proteção só trava escritas noutra conta GHL.
 
 ## Funções do Supabase (`supabase/functions`)
 - `chat`: inicia a conversa, envia a mensagem ao Closebot e devolve as mensagens novas.
