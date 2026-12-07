@@ -35,7 +35,7 @@ Supabase › projeto › **Edge Functions** › **Secrets** › **Add new secret
 
 | Nome | Valor |
 |---|---|
-| `GHL_TOKEN` | Chave da Private Integration do **GHL Sandbox** |
+| `GHL_TOKEN` | Chave da Private Integration da conta GHL **"Inventivebox | Live"** (antiga Sandbox, `MNMLBHemAaI166c6LJGb`) |
 | `CLOSEBOT_EVENT_URL` | O event endpoint copiado no passo 2 |
 | `CLOSEBOT_EVENT_TOKEN` | (só se ativarem o access token) |
 | `CLOSEBOT_REPLY_SECRET` | Uma palavra-passe longa inventada por vocês (30+ caracteres, sem espaços) |
