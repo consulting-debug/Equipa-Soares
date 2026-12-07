@@ -183,7 +183,7 @@ function listaBlock(q) {
   q.split(/[;&]/).map((p) => p.split("=").map((s) => s.trim())).forEach(([k, v]) => k && v && params.set(k.toLowerCase(), v));
   const box = h("div", { class: "rich-list" }, h("div", { class: "notice" }, "A procurar…"));
   api(`imoveis?${params}`).then((d) => {
-    if (!d.imoveis?.length) { box.replaceChildren(h("div", { class: "notice" }, d.nota || "Não há imóveis disponíveis com esses critérios neste momento.")); return; }
+    if (!d.imoveis?.length) { box.replaceChildren(h("div", { class: "notice" }, d.nota || "Um consultor da equipa vai acompanhar a sua procura de forma personalizada e apresentar-lhe opções à medida.")); return; }
     // Hierarquia de recomendações: quando não há o pedido exato, a função explica o que está a mostrar (d.nota).
     box.replaceChildren(...(d.nota ? [h("div", { class: "notice" }, d.nota)] : []), ...d.imoveis.slice(0, 8).map((i) => propCard(i, () => openFicha(i.referencia))));
     scrollDown();
