@@ -3,7 +3,7 @@
 // Para alterar um texto legal: editar o .md correspondente e publicar (o build corre isto sozinho).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { marked } from "marked";
-import { siYoutube, siTiktok, siFacebook, siInstagram } from "simple-icons";
+import { siYoutube, siFacebook, siInstagram } from "simple-icons";
 
 const PAGES = [
   ["resolucao-alternativa-de-litigios", "Resolução Alternativa de Litígios"],
@@ -14,7 +14,6 @@ const PAGES = [
 
 const SOCIAL = [
   ["YouTube", "https://www.youtube.com/@equipasoares", siYoutube],
-  ["TikTok", "https://www.tiktok.com/@adeliadacruzsoares", siTiktok],
   ["Facebook", "https://www.facebook.com/Well4Well", siFacebook],
   ["Instagram", "https://www.instagram.com/equipasoares.pt/", siInstagram],
 ];
@@ -24,9 +23,7 @@ const icon = (si) =>
 
 const FOOTER = `<footer class="footer">
       <div class="logo"><b>EQUIPA</b><span>SOARES</span></div>
-      <div>Remax Reoriente · Av. Capitão Salgueiro Maia, 14D, 1885-091 Moscavide - Portela</div>
-      <a class="btn btn-white" href="tel:+351918360813">Ligar agora · 918 360 813</a>
-      <div>(+351) 967 165 989</div>
+      <a class="btn btn-white" href="https://wa.me/351918360813" target="_blank" rel="noopener">Enviar WhatsApp · 918 360 813</a>
       <nav class="social" aria-label="Redes sociais">
         ${SOCIAL.map(([n, u, si]) => `<a href="${u}" target="_blank" rel="noopener" aria-label="${n}">${icon(si)}</a>`).join("\n        ")}
       </nav>
@@ -37,7 +34,7 @@ const FOOTER = `<footer class="footer">
         <a href="/politica-de-privacidade">Política de Privacidade</a>
         <a href="/politica-de-cookies">Política de Cookies</a>
       </nav>
-      <div class="dim">AMI 8856 · © Equipa Ricardo Soares - RE/MAX Reoriente</div>
+      <div class="dim">AMI 8856 · © Equipa Ricardo Soares</div>
     </footer>`;
 
 // Links externos abrem noutro separador
@@ -75,7 +72,7 @@ for (const [slug, title] of PAGES) {
   <div class="page">
     <header class="legal-top">
       <a class="logo" href="/" aria-label="Equipa Soares, página inicial"><b>EQUIPA</b><span>SOARES</span></a>
-      <a class="btn-ghost small" href="tel:+351918360813">Ligar</a>
+      <a class="btn-ghost small" href="https://wa.me/351918360813" target="_blank" rel="noopener">Enviar WhatsApp</a>
     </header>
     <main class="legal">
       <a class="legal-back" href="/">← Voltar ao início</a>

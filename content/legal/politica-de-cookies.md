@@ -24,7 +24,7 @@ Podem ser armazenados dois tipos de cookies:
 
 ## 5. Onde são mantidas e processadas as suas informações
 
-Podemos transferir e armazenar as informações que recolhemos sobre o utilizador fora do país de origem. Podem ser processadas pela equipa interna ou por empresas de terceiros que forneçam um serviço à Equipa Ricardo Soares - RE/MAX Reoriente. Quando o fazemos, garantimos que as informações estão seguras e devidamente protegidas. Estas medidas são tomadas com base em decisões de adequação ou na implementação de salvaguardas adequadas (por exemplo, cláusulas contratuais-tipo).
+Podemos transferir e armazenar as informações que recolhemos sobre o utilizador fora do país de origem. Podem ser processadas pela equipa interna ou por empresas de terceiros que forneçam um serviço à Equipa Ricardo Soares. Quando o fazemos, garantimos que as informações estão seguras e devidamente protegidas. Estas medidas são tomadas com base em decisões de adequação ou na implementação de salvaguardas adequadas (por exemplo, cláusulas contratuais-tipo).
 
 ## 6. Como posso alterar as minhas preferências de cookies?
 

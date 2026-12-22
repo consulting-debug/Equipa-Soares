@@ -247,7 +247,7 @@ async function openChat(firstText, opts = {}) {
     });
   }
   if (location.hash !== "#conversa") history.pushState({ chat: true }, "", "#conversa");
-  try { await ensureConv(); } catch { stream().append(h("div", { class: "msg-system" }, "O chat está indisponível de momento. Ligue-nos: 918 360 813.")); }
+  try { await ensureConv(); } catch { stream().append(h("div", { class: "msg-system" }, "O chat está indisponível de momento. Envie-nos WhatsApp para o 918 360 813.")); }
   schedule();
   if (firstText) {
     await send(firstText);
@@ -277,6 +277,7 @@ $("#chat-form").addEventListener("submit", (e) => {
   const v = $("#chat-q").value; $("#chat-q").value = "";
   send(v);
 });
+$("#floater").addEventListener("click", () => openChat());
 document.querySelectorAll("[data-say]").forEach((b) => b.addEventListener("click", () => openChat(b.dataset.say)));
 $("#back").addEventListener("click", () => {
   if (history.state?.chat) history.back();
@@ -294,16 +295,85 @@ function route() {
   closeViewer();
   if (fm) { if (!fichaOpen(fm[1])) openFicha(fm[1], { push: false }); return; }
   closeFicha(true);
+  if (hsh === "#imoveis") { openTodos(); return; }
+  closeTodos();
   if (hsh === "#conversa") openChat(); else closeChat();
 }
+
+// ---------- todos os imóveis (#imoveis): mosaico com filtros ----------
+const T = { list: null, negocio: "", tipo: "" };
+const TIPOS = { apartamento: "Apartamentos", moradia: "Moradias", terreno: "Terrenos", loja: "Lojas", escritorio: "Escritórios", armazem: "Armazéns", garagem: "Garagens", predio: "Prédios" };
+
+function openTodos() {
+  if (!$("#chat").hidden) { clearTimeout(S.timer); $("#chat").hidden = true; }
+  const wasHidden = $("#todos").hidden;
+  $("#home").hidden = true;
+  $("#todos").hidden = false;
+  if (wasHidden) window.scrollTo(0, 0);
+  if (!T.list) loadTodos();
+}
+function closeTodos() {
+  if ($("#todos").hidden) return;
+  $("#todos").hidden = true;
+  $("#home").hidden = false;
+  window.scrollTo(0, 0);
+}
+
+async function loadTodos() {
+  T.list = [];
+  try {
+    const d = await api("imoveis");
+    T.list = (d.imoveis || []).slice().sort((a, b) => Number(b.preco || 0) - Number(a.preco || 0));
+  } catch { T.error = true; }
+  renderTodos();
+}
+
+function chip(label, on, click) {
+  return h("button", { type: "button", "aria-pressed": on ? "true" : "false", onclick: click }, label);
+}
+
+function renderTodos() {
+  const all = T.list || [];
+  const tipos = [...new Set(all.map((i) => String(i.tipo || "")).filter(Boolean))];
+  const neg = [["", "Todos"], ["venda", "Comprar"], ["arrendamento", "Arrendar"]].filter(([k]) => !k || all.some((i) => i.negocio === k));
+  const f = $("#todos-filters");
+  f.replaceChildren(
+    ...(all.length ? neg.map(([k, l]) => chip(l, T.negocio === k, () => { T.negocio = k; renderTodos(); })) : []),
+    ...(tipos.length > 1 ? [h("span", { class: "sep", "aria-hidden": "true" }), ...tipos.map((t) => chip(TIPOS[t] || t, T.tipo === t, () => { T.tipo = T.tipo === t ? "" : t; renderTodos(); }))] : []),
+  );
+  const shown = all.filter((i) => (!T.negocio || i.negocio === T.negocio) && (!T.tipo || String(i.tipo) === T.tipo));
+  const n = shown.length;
+  $("#todos-count").textContent = !all.length
+    ? (T.error ? "Não foi possível carregar os imóveis agora." : "A carteira está a ser atualizada.")
+    : `${n} ${n === 1 ? "imóvel disponível" : "imóveis disponíveis"}`;
+  const box = $("#mosaic");
+  if (!n) {
+    box.replaceChildren(h("div", { class: "mosaic-empty" },
+      h("p", {}, all.length ? "Nenhum imóvel com estes filtros." : "Diga-nos o que procura e mostramos-lhe as opções que temos para si."),
+      all.length
+        ? h("button", { class: "btn btn-line", type: "button", onclick: () => { T.negocio = ""; T.tipo = ""; renderTodos(); } }, "Ver todos")
+        : h("button", { class: "btn", type: "button", onclick: () => goChat("Quero ver os imóveis disponíveis") }, "Começar agora")));
+    return;
+  }
+  box.replaceChildren(...shown.map((i) => propCard(i, () => openFicha(i.referencia))));
+}
+
+$("#todos-back").addEventListener("click", (e) => {
+  e.preventDefault();
+  // Veio do "Ver todos": volta atrás no histórico. Abriu o link direto: fica no início.
+  if (!T.direct) { history.back(); return; }
+  T.direct = false;
+  history.replaceState(null, "", location.pathname + location.search);
+  closeTodos();
+});
+T.direct = location.hash === "#imoveis";
+window.addEventListener("hashchange", () => { if (location.hash === "#imoveis") route(); });
 
 // Exemplos a rodar na barra do topo.
 const examples = ["Ex.: T3 perto de Lisboa até 400 mil", "Ex.: Arrendar T2 em Lisboa", "Ex.: Quanto vale a minha casa?", "Ex.: Moradia com jardim"];
 let ex = 0;
 setInterval(() => { ex = (ex + 1) % examples.length; $("#hero-q").placeholder = examples[ex]; }, 2600);
 
-if (location.hash) route();
-loadFeatured();
 
 // ---------- ficha do imóvel (página por cima do início ou do chat) ----------
 const F = { el: null, ref: "", item: null };
@@ -468,3 +538,7 @@ function closeViewer() {
   V.el.hidden = true;
   if (!F.el || F.el.hidden) document.body.classList.remove("no-scroll");
 }
+
+// Arranque (no fim, depois de tudo declarado).
+if (location.hash) route();
+loadFeatured();
